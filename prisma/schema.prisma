@@ -14,15 +14,16 @@ enum Importance {
 }
 
 model User {
-  id           String   @id @default(uuid()) @db.Uuid
+  id           String      @id @default(uuid()) @db.Uuid
   /// Stored trimmed and lower-cased, so the unique index also catches case variants.
-  email        String   @unique @db.VarChar(254)
-  name         String   @db.VarChar(100)
+  email        String      @unique @db.VarChar(254)
+  name         String      @db.VarChar(100)
   /// Null for accounts created through Google: they can't sign in with a password.
-  passwordHash String?  @map("password_hash")
-  image        String?  @db.VarChar(2048)
-  createdAt    DateTime @default(now()) @map("created_at") @db.Timestamptz
+  passwordHash String?     @map("password_hash")
+  image        String?     @db.VarChar(2048)
+  createdAt    DateTime    @default(now()) @map("created_at") @db.Timestamptz
   events       Event[]
+  authTokens   AuthToken[]
 
   @@map("users")
 }
@@ -57,4 +58,25 @@ model RateLimitHit {
 
   @@index([key, createdAt])
   @@map("rate_limit_hits")
+}
+
+enum AuthTokenPurpose {
+  VERIFY_EMAIL
+  RESET_PASSWORD
+}
+
+/// A single-use link sent by email. Only the sha256 of the token is stored, so a copy of the
+/// database doesn't hold working links.
+model AuthToken {
+  id        String           @id @default(uuid()) @db.Uuid
+  userId    String           @map("user_id") @db.Uuid
+  purpose   AuthTokenPurpose
+  tokenHash String           @unique @map("token_hash") @db.Char(64)
+  expiresAt DateTime         @map("expires_at") @db.Timestamptz
+  usedAt    DateTime?        @map("used_at") @db.Timestamptz
+  createdAt DateTime         @default(now()) @map("created_at") @db.Timestamptz
+  user      User             @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+  @@map("auth_tokens")
 }
