@@ -4,7 +4,7 @@ import Credentials from 'next-auth/providers/credentials';
 import Google from 'next-auth/providers/google';
 import { loginSchema } from '@/features/auth/schemas';
 import { verifyCredentialsWithLimit } from '@/features/auth/sign-in-limits';
-import { hasPasswordAccount, upsertGoogleUser } from '@/features/auth/users';
+import { hasPasswordAccount, upsertGoogleUser, userExists } from '@/features/auth/users';
 import { env } from '@/server/env';
 import { clientIp } from '@/server/rate-limit';
 
@@ -15,7 +15,9 @@ export const PASSWORD_ACCOUNT_ERROR = 'PasswordAccount';
 
 export const { handlers, auth, signIn, signOut } = NextAuth({
   secret: env.AUTH_SECRET,
-  session: { strategy: 'jwt' },
+  // A week instead of Auth.js's 30 days: a stolen cookie stays useful for less time. The expiry
+  // slides, so someone who uses the app weekly stays signed in.
+  session: { strategy: 'jwt', maxAge: 7 * 24 * 60 * 60 },
   pages: { signIn: '/login', error: '/login' },
   logger: {
     // A wrong password is an expected outcome, not a server error worth a stack trace.
@@ -59,7 +61,11 @@ export const { handlers, auth, signIn, signOut } = NextAuth({
           image: typeof profile.picture === 'string' ? profile.picture.slice(0, 2048) : null,
         });
         token.sub = user.id;
+        return token;
       }
+      // A JWT can't be revoked, so every read checks that its account still exists. After the
+      // account is deleted on one device, `null` clears the cookie on the others.
+      if (!token.sub || !(await userExists(token.sub))) return null;
       return token;
     },
     session({ session, token }) {

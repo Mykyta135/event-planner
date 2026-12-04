@@ -89,7 +89,8 @@ tests/          shared test setup; tests sit next to the code they cover
   query checks the session and filters by its user id; another user's event answers `NOT_FOUND`.
 - **One schema per input.** The same zod schema validates the form in the browser and the action on the
   server.
-- **No auth database adapter.** Sessions are JWTs; a Google user is created or matched by verified email
+- **No auth database adapter.** Sessions are JWTs that last a week. Each request checks that the
+  account still exists, so deleting it signs it out on every device. A Google user is created or matched by verified email
   at sign-in. Google never signs in to an account that has a password: registration doesn't verify
   emails, so someone could register another person's address first and wait for them to arrive.
 - **Times are stored in UTC** and shown in the browser's time zone.
@@ -106,5 +107,3 @@ Vercel with Neon Postgres. The `vercel-build` script applies migrations before b
 - Recurring events, reminders, sharing.
 - Multi-day all-day events: the form makes an all-day event one day long.
 - Email verification and password reset.
-- Revoking sessions: after an account is deleted, a session on another device stays valid until it
-  expires, but it sees no events and cannot create any.

@@ -1,9 +1,11 @@
 import { describe, expect, it } from 'vitest';
 import {
   createUser,
+  deleteUser,
   findUserByCredentials,
   hasPasswordAccount,
   upsertGoogleUser,
+  userExists,
 } from '@/features/auth/users';
 import { db } from '@/server/db';
 
@@ -53,6 +55,16 @@ describe('upsertGoogleUser', () => {
     expect(user.id).toBe(created.id);
     expect(user.name).toBe('Ann');
     expect(await db.user.count()).toBe(1);
+  });
+});
+
+describe('userExists', () => {
+  it('is true for an account and false once it is deleted', async () => {
+    const { id, email } = await createUser(ann);
+
+    expect(await userExists(id)).toBe(true);
+    await deleteUser({ id, email });
+    expect(await userExists(id)).toBe(false);
   });
 });
 
