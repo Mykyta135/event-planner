@@ -2,6 +2,7 @@
 
 import '@fullcalendar/react/skeleton.css';
 import '@fullcalendar/react/themes/breezy/theme.css';
+// The palette supplies the neutral shades; primary, text and borders are pointed at MUI tokens below.
 import '@fullcalendar/react/themes/breezy/palettes/indigo.css';
 import FullCalendar, { type EventInput, useCalendarController } from '@fullcalendar/react';
 import dayGridPlugin from '@fullcalendar/react/daygrid';
@@ -20,7 +21,7 @@ import Stack from '@mui/material/Stack';
 import { useTheme } from '@mui/material/styles';
 import Typography from '@mui/material/Typography';
 import useMediaQuery from '@mui/material/useMediaQuery';
-import { setHours } from 'date-fns';
+import { format, setHours } from 'date-fns';
 import { useQueryState } from 'nuqs';
 import { useMemo, useState, useTransition } from 'react';
 import { EventFilters } from '@/features/events/components/event-filters';
@@ -29,7 +30,7 @@ import {
   type EventFormTarget,
   nextFullHour,
 } from '@/features/events/components/event-form-dialog';
-import { IMPORTANCE_DISPLAY } from '@/features/events/importance';
+import { ImportanceMark } from '@/features/events/components/importance-mark';
 import type { EventItem } from '@/features/events/queries';
 import { parseAsMonth, toMonthParam } from '@/features/events/search-params';
 import { useIsBrowser } from '@/lib/use-is-browser';
@@ -56,22 +57,35 @@ export function EventCalendar({ events, month }: EventCalendarProps) {
   );
   const isBrowser = useIsBrowser();
 
+  const eventsById = useMemo(() => new Map(events.map((event) => [event.id, event])), [events]);
   const calendarEvents = useMemo(
     () =>
       events.map((event): EventInput => ({
         id: event.id,
         title: event.title,
         start: event.startsAt,
-        color: `var(--mui-palette-${IMPORTANCE_DISPLAY[event.importance].color}-main)`,
+        // No fill: the content below draws importance as a marker, so only what matters is coloured.
+        color: 'var(--mui-palette-background-paper)',
       })),
     [events],
   );
+  const shownMonthStart = controller.view?.currentStart;
 
   return (
     <Stack spacing={2}>
       <Stack direction="row" sx={{ alignItems: 'center', flexWrap: 'wrap', gap: 1 }}>
         <Typography variant="h5" component="h1" sx={{ flexGrow: 1, minWidth: 'max-content' }}>
-          {controller.view?.title ?? ' '}
+          {shownMonthStart ? (
+            <>
+              {format(shownMonthStart, 'MMMM')}{' '}
+              <Box component="span" sx={{ fontWeight: 300, color: 'text.secondary' }}>
+                {format(shownMonthStart, 'yyyy')}
+              </Box>
+            </>
+          ) : (
+            // Holds the line height until the calendar reports its month.
+            ' '
+          )}
         </Typography>
         <Stack direction="row" sx={{ alignItems: 'center', gap: 0.5 }}>
           <IconButton aria-label="Previous month" onClick={() => controller.prev()}>
@@ -95,7 +109,23 @@ export function EventCalendar({ events, month }: EventCalendarProps) {
 
       <EventFilters startTransition={startLoading} />
 
-      <Paper variant="outlined" sx={{ position: 'relative', overflow: 'hidden' }}>
+      <Paper
+        variant="outlined"
+        sx={{
+          position: 'relative',
+          overflow: 'hidden',
+          // The font's default "1" has no flag, so day numbers like 11 would read as "ll".
+          fontVariantNumeric: 'tabular-nums',
+          // FullCalendar's theme reads these; pointing them at the MUI tokens keeps a single palette.
+          '--fc-breezy-primary': 'var(--mui-palette-primary-main)',
+          '--fc-breezy-primary-over': 'var(--mui-palette-primary-dark)',
+          '--fc-breezy-background': 'var(--mui-palette-background-paper)',
+          '--fc-breezy-foreground': 'var(--mui-palette-text-primary)',
+          '--fc-breezy-strong-foreground': 'var(--mui-palette-text-primary)',
+          '--fc-breezy-muted-foreground': 'var(--mui-palette-text-secondary)',
+          '--fc-breezy-border': 'var(--mui-palette-divider)',
+        }}
+      >
         {isLoading && <LinearProgress sx={{ position: 'absolute', inset: '0 0 auto', zIndex: 1 }} />}
         {isBrowser ? (
           <FullCalendar
@@ -108,18 +138,43 @@ export function EventCalendar({ events, month }: EventCalendarProps) {
             height={CALENDAR_HEIGHT}
             fixedWeekCount={false}
             dayMaxEvents
-            // Filled blocks: the theme's default dot style for timed events hides the importance colour.
+            // Block, not the theme's dot style for timed events: the content spans the cell's width.
             eventDisplay="block"
             displayEventTime={!isCompact}
             eventTimeFormat={{ hour: '2-digit', minute: '2-digit', hour12: false }}
             events={calendarEvents}
+            eventContent={({ event: shown, timeText }) => (
+              <Box
+                sx={{
+                  px: 0.5,
+                  overflow: 'hidden',
+                  textOverflow: 'ellipsis',
+                  whiteSpace: 'nowrap',
+                  color: 'text.primary',
+                  borderRadius: 0.5,
+                  '&:hover': { bgcolor: 'action.hover' },
+                }}
+              >
+                {timeText && (
+                  <Box
+                    component="span"
+                    sx={{ mr: 0.5, color: 'text.secondary', fontVariantNumeric: 'tabular-nums' }}
+                  >
+                    {timeText}
+                  </Box>
+                )}
+                <ImportanceMark importance={eventsById.get(shown.id)?.importance ?? 'NORMAL'}>
+                  {shown.title}
+                </ImportanceMark>
+              </Box>
+            )}
             datesSet={({ view }) => {
               const visibleMonth = toMonthParam(view.currentStart);
               if (visibleMonth !== month) void setMonth(visibleMonth);
             }}
             dateClick={({ date }) => setDialog({ startsAt: setHours(date, DEFAULT_START_HOUR) })}
             eventClick={({ event: clicked }) => {
-              const event = events.find((candidate) => candidate.id === clicked.id);
+              const event = eventsById.get(clicked.id);
               if (event) setDialog({ event });
             }}
           />

@@ -2,11 +2,12 @@ import CssBaseline from '@mui/material/CssBaseline';
 import { ThemeProvider } from '@mui/material/styles';
 import { AppRouterCacheProvider } from '@mui/material-nextjs/v16-appRouter';
 import type { Metadata } from 'next';
-import { Inter } from 'next/font/google';
+import { Bricolage_Grotesque } from 'next/font/google';
 import { NuqsAdapter } from 'nuqs/adapters/next/app';
 import { theme } from '@/theme';
 
-const inter = Inter({ subsets: ['latin'], variable: '--font-inter' });
+// Variable font with an optical-size axis: titles get the tight display cut, body text the open one.
+const bricolage = Bricolage_Grotesque({ subsets: ['latin'], axes: ['opsz'], variable: '--font-bricolage' });
 
 export const metadata: Metadata = {
   title: { default: 'Event Planner', template: '%s · Event Planner' },
@@ -15,7 +16,7 @@ export const metadata: Metadata = {
 
 export default function RootLayout({ children }: LayoutProps<'/'>) {
   return (
-    <html lang="en" className={inter.variable}>
+    <html lang="en" className={bricolage.variable}>
       <body>
         <AppRouterCacheProvider>
           <ThemeProvider theme={theme}>
