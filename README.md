@@ -34,6 +34,8 @@ Plan your events on a calendar or as a list, filter them by importance and searc
 - Password reset by email (when email is configured): a single-use link that works for 30 minutes.
   The answer is the same whether or not the account exists, and requests are limited to 3 per email
   and IP and 5 per IP an hour. A reset signs the account out on every device.
+- Email verification (when email is configured): registration sends a single-use link valid for 24
+  hours. Unverified users can use the app; a banner offers to resend the link, 3 times an hour.
 
 ## Stack
 
@@ -107,8 +109,8 @@ tests/          shared test setup; tests sit next to the code they cover
 - **No auth database adapter.** Sessions are JWTs that last a week. Each request checks that the
   account still exists and that its password wasn't reset after the token was issued, so deleting
   the account or resetting its password signs it out on every device. A Google user is created or matched by verified email
-  at sign-in. Google never signs in to an account that has a password: registration doesn't verify
-  emails, so someone could register another person's address first and wait for them to arrive.
+  at sign-in. Google signs in to a password account only once that account has verified its email:
+  until then, someone could have registered another person's address first to wait for them to arrive.
 - **Times are stored in UTC** and shown in the browser's time zone.
 - **A series is stored as plain events.** Each occurrence is its own row linked to its series, so
   search, the importance filter, paging and drag-and-drop work on them unchanged, and one event can
@@ -129,5 +131,5 @@ Vercel with Neon Postgres. The `vercel-build` script applies migrations before b
 - Open-ended series, rules like "every second Tuesday" or "weekdays only", and "this and following
   events" edits.
 - Multi-day all-day events: the form makes an all-day event one day long.
-- Email verification.
 - Changing the password while signed in: only the reset by email sets a new one.
+- Without email configured, password accounts can't be verified, so Google can't sign in to them.
