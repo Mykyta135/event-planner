@@ -46,6 +46,7 @@ import {
   FREQUENCY_DISPLAY,
   MAX_REPEAT_INTERVAL,
 } from '@/features/events/recurrence';
+import { REMINDER_LABELS, REMINDER_OPTIONS, toRemindBefore } from '@/features/events/reminders';
 import { type EventFormValues, type EventInput, eventFormSchema, NO_REPEAT } from '@/features/events/schemas';
 import { toDayParam } from '@/features/events/search-params';
 import type { Frequency } from '@/generated/prisma/enums';
@@ -53,7 +54,11 @@ import type { Frequency } from '@/generated/prisma/enums';
 /** What the dialog opens on: an event to edit, or the start time of a new one. */
 export type EventFormTarget = { event: EventItem; startsAt?: never } | { event?: never; startsAt: Date };
 
-type EventFormDialogProps = EventFormTarget & { onClose: () => void };
+type EventFormDialogProps = EventFormTarget & {
+  /** False when the server can't send reminder emails: the "Remind me" field is hidden then. */
+  canRemind: boolean;
+  onClose: () => void;
+};
 
 /** The default start for a new event created without a date: the next full hour. */
 export function nextFullHour(): Date {
@@ -105,7 +110,7 @@ function isSameRule(rule: EventInput['recurrence'], series: EventItem['series'])
 }
 
 /** Creates an event at `startsAt`, or edits (and deletes) `event`. Mounted only while open. */
-export function EventFormDialog({ event, startsAt, onClose }: EventFormDialogProps) {
+export function EventFormDialog({ event, startsAt, canRemind, onClose }: EventFormDialogProps) {
   const isFullScreen = useMediaQuery(useTheme().breakpoints.down('sm'));
   const [isConfirmingDelete, setIsConfirmingDelete] = useState(false);
   // An edit to an event in a series waits here while the user picks this event or all of them.
@@ -122,6 +127,7 @@ export function EventFormDialog({ event, startsAt, onClose }: EventFormDialogPro
         endsAt: event.endsAt,
         isAllDay: event.isAllDay,
         importance: event.importance,
+        remindBefore: toRemindBefore(event.remindBefore),
         repeats: event.series?.frequency ?? NO_REPEAT,
         interval: event.series?.interval ?? 1,
         // Read as a local day, the way the picker shows days.
@@ -134,6 +140,7 @@ export function EventFormDialog({ event, startsAt, onClose }: EventFormDialogPro
         endsAt: addHours(startsAt, DEFAULT_DURATION_HOURS),
         isAllDay: false,
         importance: 'NORMAL',
+        remindBefore: null,
         repeats: NO_REPEAT,
         interval: 1,
         until: null,
@@ -347,6 +354,31 @@ export function EventFormDialog({ event, startsAt, onClose }: EventFormDialogPro
                 </>
               )}
             </Stack>
+            {canRemind && (
+              <Controller
+                control={control}
+                name="remindBefore"
+                render={({ field }) => (
+                  <TextField
+                    select
+                    label="Remind me"
+                    helperText="By email"
+                    value={field.value ?? ''}
+                    // "None" is the empty string, which no option matches.
+                    onChange={({ target }) => field.onChange(toRemindBefore(Number(target.value)))}
+                    inputRef={field.ref}
+                    sx={{ alignSelf: { sm: 'flex-start' }, minWidth: { sm: 220 } }}
+                  >
+                    <MenuItem value="">None</MenuItem>
+                    {REMINDER_OPTIONS.map((minutes) => (
+                      <MenuItem key={minutes} value={minutes}>
+                        {REMINDER_LABELS[minutes]}
+                      </MenuItem>
+                    ))}
+                  </TextField>
+                )}
+              />
+            )}
             <Controller
               control={control}
               name="importance"

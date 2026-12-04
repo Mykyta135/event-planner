@@ -54,6 +54,8 @@ type EventCalendarProps = {
   /** The view and the first day (`yyyy-MM-dd`) of the period the server loaded events for. */
   view: CalendarView;
   firstDay: string;
+  /** Whether the event form offers reminder emails. */
+  canRemind: boolean;
 };
 
 const FULLCALENDAR_VIEWS = {
@@ -106,7 +108,7 @@ const TIME_GRID_EVENT_CLASS = 'calendar-timed-event';
 const UNREACHABLE_MESSAGE = "Couldn't save the move. Check your connection and try again.";
 const TIME_FORMAT = { hour: '2-digit', minute: '2-digit', hour12: false } as const;
 
-export function EventCalendar({ events, view, firstDay }: EventCalendarProps) {
+export function EventCalendar({ events, view, firstDay, canRemind }: EventCalendarProps) {
   const controller = useCalendarController();
   // A phone-width day cell fits about eight characters; the title matters more than the time.
   const isCompact = useMediaQuery(useTheme().breakpoints.down('sm'));
@@ -362,7 +364,7 @@ export function EventCalendar({ events, view, firstDay }: EventCalendarProps) {
         )}
       </Paper>
 
-      {dialog && <EventFormDialog {...dialog} onClose={() => setDialog(null)} />}
+      {dialog && <EventFormDialog {...dialog} canRemind={canRemind} onClose={() => setDialog(null)} />}
 
       <Snackbar
         open={rescheduleError !== null}

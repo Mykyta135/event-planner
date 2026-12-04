@@ -9,6 +9,7 @@ import {
   type RecurrenceRule,
   shiftedFirstOccurrence,
 } from '@/features/events/recurrence';
+import { remindAtFor } from '@/features/events/reminders';
 import {
   createEventInputSchema,
   deleteEventInputSchema,
@@ -54,16 +55,86 @@ async function assertRoomForEvents(tx: Prisma.TransactionClient, userId: string,
   }
 }
 
-function createSingleEvent(tx: Prisma.TransactionClient, userId: string, fields: EventFields) {
+type Reminder = { startsAt: Date; remindBefore: number | null };
+
+const reminderStateSelect = {
+  startsAt: true,
+  remindBefore: true,
+  reminderSentAt: true,
+  reminderAttempts: true,
+} satisfies Prisma.EventSelect;
+
+type ReminderState = Prisma.EventGetPayload<{ select: typeof reminderStateSelect }>;
+
+function isSameReminder(previous: Reminder, next: Reminder): boolean {
+  return (
+    previous.startsAt.getTime() === next.startsAt.getTime() && previous.remindBefore === next.remindBefore
+  );
+}
+
+/**
+ * The reminder columns of a new event. An event that replaces one of `replaced` with the same start
+ * and reminder keeps its sent mark, so regenerating a series doesn't remind twice.
+ */
+function reminderColumns(next: Reminder, replaced: ReminderState[]) {
+  const kept = replaced.find((previous) => isSameReminder(previous, next));
+  return {
+    remindAt: remindAtFor(next.startsAt, next.remindBefore),
+    reminderSentAt: kept?.reminderSentAt ?? null,
+    reminderAttempts: kept?.reminderAttempts ?? 0,
+  };
+}
+
+/**
+ * Updates the user's event `id` and moves its reminder with it; `remindBefore` left undefined keeps
+ * the stored one. A new start or reminder is reminded again. The sent mark is written only then:
+ * left alone otherwise, a reminder run's claim made in the meantime can't be overwritten.
+ */
+async function updateOwnEvent(
+  tx: Prisma.TransactionClient,
+  userId: string,
+  id: string,
+  data: Prisma.EventUpdateInput & { startsAt: Date; remindBefore?: number | null },
+) {
+  const previous = await tx.event.findUnique({ where: { id, userId }, select: reminderStateSelect });
+  if (!previous) throw eventNotFound();
+  const next = {
+    startsAt: data.startsAt,
+    remindBefore: data.remindBefore === undefined ? previous.remindBefore : data.remindBefore,
+  };
+  return tx.event.update({
+    where: { id, userId },
+    data: {
+      ...data,
+      remindAt: remindAtFor(next.startsAt, next.remindBefore),
+      ...(!isSameReminder(previous, next) && { reminderSentAt: null, reminderAttempts: 0 }),
+    },
+    select: eventSelect,
+  });
+}
+
+/** Stores one event, in place of the `replaced` ones when an edit regenerates it. */
+function createSingleEvent(
+  tx: Prisma.TransactionClient,
+  userId: string,
+  fields: EventFields,
+  replaced: ReminderState[] = [],
+) {
   return tx.event.create({
-    data: { ...fields, description: fields.description || null, userId },
+    data: {
+      ...fields,
+      ...reminderColumns(fields, replaced),
+      description: fields.description || null,
+      userId,
+    },
     select: eventSelect,
   });
 }
 
 /**
  * Stores one event per occurrence of `rule`, the first at `first`. The only place a series is made,
- * so every field of the event is copied to each occurrence. Returns the first event.
+ * so every field of the event is copied to each occurrence, the reminder too, counted from the
+ * occurrence's own start. `replaced` are the events an edit regenerates. Returns the first event.
  */
 async function createSeries(
   tx: Prisma.TransactionClient,
@@ -71,6 +142,7 @@ async function createSeries(
   fields: EventFields,
   first: Occurrence,
   rule: RecurrenceRule,
+  replaced: ReminderState[] = [],
 ) {
   // The input is already checked from its own start; an edited series counts from its first event.
   const problem = seriesLengthProblem(first.startsAt, rule);
@@ -86,6 +158,7 @@ async function createSeries(
     data: occurrences.map((occurrence) => ({
       ...fields,
       ...occurrence,
+      ...reminderColumns({ startsAt: occurrence.startsAt, remindBefore: fields.remindBefore }, replaced),
       description: fields.description || null,
       userId,
       seriesId: series.id,
@@ -112,12 +185,10 @@ export const createEvent = createAction(
 /** Edits one event; in a series, the others stay as they are. */
 export const updateEvent = createAction(
   protectedProcedure.input(updateEventInputSchema).mutation(async ({ ctx, input: { id, ...fields } }) => {
-    const event = await db.event
-      .update({
-        where: { id, userId: ctx.userId },
-        data: { ...fields, description: fields.description || null },
-        select: eventSelect,
-      })
+    const event = await db
+      .$transaction((tx) =>
+        updateOwnEvent(tx, ctx.userId, id, { ...fields, description: fields.description || null }),
+      )
       .catch(rethrowAsNotFound);
     refreshEventViews();
     return event;
@@ -141,18 +212,25 @@ export const updateEventSeries = createAction(
         });
         if (!edited) throw eventNotFound();
 
+        // Read before they are deleted, so events that stay put aren't reminded twice.
+        const replaced = await tx.event.findMany({
+          where: edited.series
+            ? { seriesId: edited.series.id, userId: ctx.userId }
+            : { id, userId: ctx.userId },
+          select: reminderStateSelect,
+        });
         if (edited.series) {
           await tx.eventSeries.delete({ where: { id: edited.series.id, userId: ctx.userId } });
         } else {
           await tx.event.delete({ where: { id, userId: ctx.userId } });
         }
-        if (!recurrence) return createSingleEvent(tx, ctx.userId, fields);
+        if (!recurrence) return createSingleEvent(tx, ctx.userId, fields, replaced);
 
         // Moving one event of a series by a day moves the whole series by a day.
         const first = edited.series
           ? shiftedFirstOccurrence(edited.series.startsAt, edited.startsAt, fields, recurrence.timeZone)
           : fields;
-        return createSeries(tx, ctx.userId, fields, first, recurrence);
+        return createSeries(tx, ctx.userId, fields, first, recurrence, replaced);
       });
       refreshEventViews();
       return event;
@@ -163,8 +241,8 @@ export const rescheduleEvent = createAction(
   protectedProcedure
     .input(rescheduleEventInputSchema)
     .mutation(async ({ ctx, input: { id, ...schedule } }) => {
-      const event = await db.event
-        .update({ where: { id, userId: ctx.userId }, data: schedule, select: eventSelect })
+      const event = await db
+        .$transaction((tx) => updateOwnEvent(tx, ctx.userId, id, schedule))
         .catch(rethrowAsNotFound);
       refreshEventViews();
       return event;
