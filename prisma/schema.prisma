@@ -63,27 +63,37 @@ model EventSeries {
 }
 
 model Event {
-  id          String       @id @default(uuid()) @db.Uuid
-  userId      String       @map("user_id") @db.Uuid
-  title       String       @db.VarChar(120)
-  description String?      @db.VarChar(2000)
+  id               String       @id @default(uuid()) @db.Uuid
+  userId           String       @map("user_id") @db.Uuid
+  title            String       @db.VarChar(120)
+  description      String?      @db.VarChar(2000)
   /// One moment in UTC; the browser shows it in the user's time zone.
-  startsAt    DateTime     @map("starts_at") @db.Timestamptz
+  startsAt         DateTime     @map("starts_at") @db.Timestamptz
   /// Exclusive; null for an event with only a start. CHECK: after `startsAt`.
-  endsAt      DateTime?    @map("ends_at") @db.Timestamptz
+  endsAt           DateTime?    @map("ends_at") @db.Timestamptz
   /// Whole days from the browser's local midnight to the next one. CHECK: has an `endsAt`.
-  isAllDay    Boolean      @default(false) @map("is_all_day")
-  importance  Importance   @default(NORMAL)
-  createdAt   DateTime     @default(now()) @map("created_at") @db.Timestamptz
-  updatedAt   DateTime     @updatedAt @map("updated_at") @db.Timestamptz
-  seriesId    String?      @map("series_id") @db.Uuid
-  user        User         @relation(fields: [userId], references: [id], onDelete: Cascade)
-  series      EventSeries? @relation(fields: [seriesId], references: [id], onDelete: Cascade)
+  isAllDay         Boolean      @default(false) @map("is_all_day")
+  importance       Importance   @default(NORMAL)
+  createdAt        DateTime     @default(now()) @map("created_at") @db.Timestamptz
+  updatedAt        DateTime     @updatedAt @map("updated_at") @db.Timestamptz
+  seriesId         String?      @map("series_id") @db.Uuid
+  /// Minutes before the start to email the owner: 10, 60 or 1440 (CHECK). Null for no reminder.
+  remindBefore     Int?         @map("remind_before")
+  /// `startsAt` minus `remindBefore`, set on every write, so due reminders are found by index.
+  remindAt         DateTime?    @map("remind_at") @db.Timestamptz
+  /// Set when a run claims the reminder, before it sends; cleared again if the email fails.
+  reminderSentAt   DateTime?    @map("reminder_sent_at") @db.Timestamptz
+  /// Failed sends; the reminder is given up after the third.
+  reminderAttempts Int          @default(0) @map("reminder_attempts")
+  user             User         @relation(fields: [userId], references: [id], onDelete: Cascade)
+  series           EventSeries? @relation(fields: [seriesId], references: [id], onDelete: Cascade)
 
   // Every read is "this user's events in a date range" or "this user's events, by date".
   @@index([userId, startsAt])
   // Editing or deleting a whole series finds its events, and Postgres doesn't index FKs itself.
   @@index([seriesId])
+  // The reminder run also reads `events_due_reminders_idx`, a partial index on `remind_at` of
+  // unsent reminders, written by hand in its migration: Prisma's partial indexes are a preview.
   @@map("events")
 }
 
