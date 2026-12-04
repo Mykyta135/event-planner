@@ -18,7 +18,8 @@
     "db:migrate": "prisma migrate dev",
     "db:deploy": "prisma migrate deploy",
     "postinstall": "prisma generate",
-    "prepare": "husky"
+    "prepare": "husky",
+    "vercel-build": "prisma migrate deploy && next build"
   },
   "dependencies": {
     "@emotion/cache": "^11.14.0",
