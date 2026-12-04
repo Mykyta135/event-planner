@@ -49,6 +49,38 @@ Plan your events on a calendar or as a list, filter them by importance and searc
   again; a reminder that couldn't go out by an hour after the start is dropped. A failed send is
   retried on the next two runs.
 
+## Security
+
+- **Access control in the data layer.** Every action goes through a session check, and every query
+  filters by the session's user id, never by an id from the client. Another user's event answers
+  `NOT_FOUND`, so its existence isn't revealed. Shared events are readable only; every write stays
+  owner-only.
+- **Passwords** are hashed with argon2id and never leave the server: queries select explicit fields,
+  and `passwordHash` is never among them. Sign-in for an unknown email still runs a hash check, so
+  the response time doesn't tell which emails are registered.
+- **Brute force and abuse.** Sign-in, registration, password reset, verification links and sharing
+  are rate-limited in Postgres, shared by every serverless instance, and never keyed on an email
+  alone, so nobody can lock another user out. Each user can hold up to 1000 events.
+- **No account enumeration.** Password reset and sharing give the same answer whether the address
+  has an account.
+- **Sessions** are JWTs that last 7 days. Each request checks the account in the database, so
+  deleting it or resetting its password signs it out on every device.
+- **Email links** carry a random 32-byte token. Only its sha256 is stored, and each link works once
+  and expires (30 minutes for a reset, 24 hours for verification). Links are built on `APP_URL`,
+  never on the request's Host header. Google signs in to a password account only after its email is
+  verified, which closes pre-registration takeover.
+- **Input** is validated with zod on the server, with the same schema the form uses. Every string
+  has a maximum length, lists are paginated (20 per page), and a calendar range is capped.
+- **Browser hardening.** Each page gets a Content Security Policy with a per-request nonce, so an
+  injected `<script>` doesn't run. `frame-ancestors 'none'` stops clickjacking. The app also sends
+  `nosniff`, a strict referrer policy and a permissions policy. Next.js server actions reject
+  cross-origin posts.
+- **Secrets and config.** The environment is validated by a zod schema at startup, and the app won't
+  start with a partial config. No secrets are in the repository. Server-action logging is off, so
+  passwords don't reach the dev logs. The cron endpoint compares its bearer token in constant time.
+- **Supply chain.** `pnpm audit` is clean, and CI must pass (format, lint, typecheck, tests, build)
+  before anything merges to the protected `main`.
+
 ## Stack
 
 Next.js 16 (App Router) · TypeScript · MUI 9 and MUI X date pickers · FullCalendar 7 · tRPC 11 ·
@@ -115,12 +147,15 @@ CI runs the format check, lint, typecheck, tests and build on every pull request
 
 ```
 src/
-  app/          routes: (auth) sign-in and registration, (app) calendar and list, api/cron reminders
+  app/          routes: (auth) sign-in, registration, forgot and reset password; (app) calendar and
+                list; verify-email, privacy; api/auth (Auth.js), api/cron/reminders
   features/
-    auth/       schemas, server actions, user queries, forms
-    events/     schemas, server actions, queries, calendar and list components
-  server/       env validation, database client, auth, tRPC setup, email, single-use tokens
-  proxy.ts      sends guests to the sign-in page
+    auth/       schemas, server actions, users, password reset, email verification, forms
+    events/     schemas, server actions, queries, repeat rules, sharing, reminders, calendar and
+                list components
+  server/       env validation, database client, auth, tRPC setup, rate limits, email, single-use
+                tokens
+  proxy.ts      per-request CSP nonce on every page; sends guests to the sign-in page
 prisma/         schema, migrations, local seed
 tests/          shared test setup; tests sit next to the code they cover
 ```
@@ -169,7 +204,12 @@ tab to check it. GitHub can start scheduled runs some minutes late, so a reminde
   sends refused and retried.
 - Shared editing, sharing with groups or by link, and telling the recipient by email. Reminders go
   to the owner only, never to recipients. The owner's calendar doesn't mark which of their events
-  are shared; the share dialog lists it.
+  are shared; the share dialog lists it. A recipient removing an event shared for a whole series
+  removes only that one occurrence.
+- The live demo has no verified email domain in Resend, so its emails (reset, verification,
+  reminders) reach only the Resend account owner's address.
+- The interface is in English only.
+- Two-factor sign-in, and cleanup of accounts that never verify their email.
 - Open-ended series, rules like "every second Tuesday" or "weekdays only", and "this and following
   events" edits.
 - Multi-day all-day events: the form makes an all-day event one day long.
