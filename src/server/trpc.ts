@@ -1,6 +1,7 @@
 import 'server-only';
 import { experimental_createServerActionHandler } from '@trpc/next/app-dir/server';
 import { initTRPC, TRPCError } from '@trpc/server';
+import { unstable_rethrow } from 'next/navigation';
 import { auth } from '@/server/auth';
 
 async function createContext() {
@@ -25,12 +26,16 @@ export const protectedProcedure = t.procedure.use(({ ctx, next }) => {
 
 /**
  * Wraps a procedure as a server action that returns `{ result } | { error }` instead of throwing,
- * so the error code and field errors reach the client even though Next masks thrown errors in
- * production. Next redirects are rethrown and still navigate.
+ * so the error code reaches the client even though Next masks thrown errors in production.
  */
 export const createAction = experimental_createServerActionHandler(t, {
   createContext,
+  // tRPC's own rethrow also turns every NOT_FOUND into a 404 page; a missing event should reach the
+  // form as an error instead. Next's redirect() and notFound() are let through here, before logging,
+  // since onError runs first.
+  rethrowNextErrors: false,
   onError({ error }) {
+    unstable_rethrow(error.cause);
     if (error.code === 'INTERNAL_SERVER_ERROR') console.error(error);
   },
 });
