@@ -43,6 +43,8 @@ type EventCalendarProps = {
 
 const DEFAULT_START_HOUR = 9;
 const CALENDAR_HEIGHT = 680;
+const DAY_CELL_CLASS = 'calendar-day';
+const EVENT_CLASS = 'calendar-event';
 
 export function EventCalendar({ events, month }: EventCalendarProps) {
   const controller = useCalendarController();
@@ -64,8 +66,6 @@ export function EventCalendar({ events, month }: EventCalendarProps) {
         id: event.id,
         title: event.title,
         start: event.startsAt,
-        // No fill: the content below draws importance as a marker, so only what matters is coloured.
-        color: 'var(--mui-palette-background-paper)',
       })),
     [events],
   );
@@ -111,9 +111,33 @@ export function EventCalendar({ events, month }: EventCalendarProps) {
 
       <Paper
         variant="outlined"
-        sx={{
+        sx={(theme) => ({
           position: 'relative',
           overflow: 'hidden',
+          [`& .${DAY_CELL_CLASS}`]: { position: 'relative', cursor: 'pointer' },
+          // No fill: the event content draws importance as a marker, so only what matters is coloured.
+          [`& .${EVENT_CLASS}`]: { backgroundColor: 'transparent', borderColor: 'transparent' },
+          // Clicking a day creates an event there; on hover the day says so. Touch screens skip it.
+          '@media (hover: hover)': {
+            [`& .${DAY_CELL_CLASS}:hover`]: {
+              backgroundColor: theme.alpha(theme.palette.primary.main, 0.06),
+            },
+            [`& .${DAY_CELL_CLASS}:hover::after`]: {
+              content: '"+"',
+              position: 'absolute',
+              top: 6,
+              right: 6,
+              width: 24,
+              height: 24,
+              display: 'grid',
+              placeItems: 'center',
+              borderRadius: 1,
+              fontWeight: 700,
+              color: theme.palette.primary.contrastText,
+              backgroundColor: theme.palette.primary.main,
+              pointerEvents: 'none',
+            },
+          },
           // The font's default "1" has no flag, so day numbers like 11 would read as "ll".
           fontVariantNumeric: 'tabular-nums',
           // FullCalendar's theme reads these; pointing them at the MUI tokens keeps a single palette.
@@ -124,7 +148,7 @@ export function EventCalendar({ events, month }: EventCalendarProps) {
           '--fc-breezy-strong-foreground': 'var(--mui-palette-text-primary)',
           '--fc-breezy-muted-foreground': 'var(--mui-palette-text-secondary)',
           '--fc-breezy-border': 'var(--mui-palette-divider)',
-        }}
+        })}
       >
         {isLoading && <LinearProgress sx={{ position: 'absolute', inset: '0 0 auto', zIndex: 1 }} />}
         {isBrowser ? (
@@ -137,6 +161,8 @@ export function EventCalendar({ events, month }: EventCalendarProps) {
             borderless
             height={CALENDAR_HEIGHT}
             fixedWeekCount={false}
+            dayCellClass={DAY_CELL_CLASS}
+            eventClass={EVENT_CLASS}
             dayMaxEvents
             // Block, not the theme's dot style for timed events: the content spans the cell's width.
             eventDisplay="block"
