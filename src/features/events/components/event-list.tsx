@@ -35,7 +35,11 @@ import type { EventItem, EventsPage } from '@/features/events/queries';
 import { EVENT_PERIODS, type EventPeriod, listSearchParams } from '@/features/events/search-params';
 import { useIsBrowser } from '@/lib/use-is-browser';
 
-type EventListProps = EventsPage & { period: EventPeriod };
+type EventListProps = EventsPage & {
+  period: EventPeriod;
+  /** Whether the event form offers reminder emails. */
+  canRemind: boolean;
+};
 
 type DayGroup = { day: Date; events: EventItem[] };
 
@@ -59,7 +63,7 @@ function dayName(day: Date): string {
   return format(day, 'EEEE');
 }
 
-export function EventList({ events, page, pageCount, period }: EventListProps) {
+export function EventList({ events, page, pageCount, period, canRemind }: EventListProps) {
   const [dialog, setDialog] = useState<EventFormTarget | null>(null);
   const [isLoading, startLoading] = useTransition();
   const [{ q, importance }, setListState] = useQueryStates(listSearchParams, {
@@ -187,7 +191,7 @@ export function EventList({ events, page, pageCount, period }: EventListProps) {
         />
       )}
 
-      {dialog && <EventFormDialog {...dialog} onClose={() => setDialog(null)} />}
+      {dialog && <EventFormDialog {...dialog} canRemind={canRemind} onClose={() => setDialog(null)} />}
     </Stack>
   );
 }

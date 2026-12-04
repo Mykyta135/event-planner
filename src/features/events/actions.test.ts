@@ -8,7 +8,7 @@ import {
   updateEvent,
   updateEventSeries,
 } from '@/features/events/actions';
-import { MAX_EVENTS_PER_USER } from '@/features/events/schemas';
+import { createEventInputSchema, MAX_EVENTS_PER_USER } from '@/features/events/schemas';
 import { db } from '@/server/db';
 import { createTestUser, sessionFor } from '../../../tests/fixtures';
 
@@ -23,6 +23,7 @@ const fields = {
   endsAt: null,
   isAllDay: false,
   importance: 'IMPORTANT' as const,
+  remindBefore: null,
 };
 
 const input = { ...fields, recurrence: null };
@@ -305,6 +306,130 @@ describe('editing a series', () => {
 
     expect(response).toMatchObject({ error: { data: { code: 'NOT_FOUND' } } });
     expect(await db.event.findMany({ where: { title: 'Dentist' } })).toHaveLength(4);
+  });
+});
+
+describe('reminders', () => {
+  const sent = { reminderSentAt: new Date('2026-12-10T09:20:00Z'), reminderAttempts: 1 };
+
+  /** An event reminded an hour before, whose reminder has already gone out. */
+  async function createRemindedEvent() {
+    return db.event.create({
+      data: { ...fields, userId: ann, remindBefore: 60, remindAt: new Date('2026-12-10T08:30:00Z'), ...sent },
+    });
+  }
+
+  it('sets the reminder time from the start on create', async () => {
+    await createEvent({ ...input, remindBefore: 10 });
+    await createEvent({ ...input, title: 'No reminder' });
+
+    expect(await db.event.findMany({ orderBy: { title: 'asc' } })).toMatchObject([
+      {
+        title: 'Dentist',
+        remindBefore: 10,
+        remindAt: new Date('2026-12-10T09:20:00Z'),
+        reminderSentAt: null,
+      },
+      { title: 'No reminder', remindBefore: null, remindAt: null },
+    ]);
+  });
+
+  it('accepts only the reminder options, in the input and in the database', async () => {
+    expect(createEventInputSchema.safeParse({ ...input, remindBefore: 30 }).success).toBe(false);
+
+    await expect(
+      db.event.create({ data: { ...fields, userId: ann, remindBefore: 30, remindAt: new Date() } }),
+    ).rejects.toThrow();
+  });
+
+  it('copies the reminder to every event of a series, each from its own start', async () => {
+    await createEvent({ ...input, remindBefore: 1440, recurrence: weekly });
+
+    const events = await db.event.findMany({ orderBy: { startsAt: 'asc' } });
+    expect(events.map(({ remindBefore, remindAt }) => [remindBefore, remindAt?.toISOString()])).toEqual([
+      [1440, '2026-12-09T09:30:00.000Z'],
+      [1440, '2026-12-16T09:30:00.000Z'],
+      [1440, '2026-12-23T09:30:00.000Z'],
+      [1440, '2026-12-30T09:30:00.000Z'],
+    ]);
+  });
+
+  it('keeps a sent reminder when an edit changes neither the start nor the reminder', async () => {
+    const { id } = await createRemindedEvent();
+
+    await updateEvent({ ...fields, id, remindBefore: 60, title: 'Dentist, room 4' });
+
+    expect(await db.event.findUniqueOrThrow({ where: { id } })).toMatchObject(sent);
+  });
+
+  it('reminds again after an edit moves the event or changes its reminder', async () => {
+    const { id } = await createRemindedEvent();
+    const later = new Date('2026-12-10T12:00:00Z');
+
+    await updateEvent({ ...fields, id, startsAt: later, remindBefore: 60 });
+    expect(await db.event.findUniqueOrThrow({ where: { id } })).toMatchObject({
+      remindAt: new Date('2026-12-10T11:00:00Z'),
+      reminderSentAt: null,
+      reminderAttempts: 0,
+    });
+
+    await db.event.update({ where: { id }, data: sent });
+    await updateEvent({ ...fields, id, startsAt: later, remindBefore: 10 });
+    expect(await db.event.findUniqueOrThrow({ where: { id } })).toMatchObject({
+      remindAt: new Date('2026-12-10T11:50:00Z'),
+      reminderSentAt: null,
+    });
+
+    await updateEvent({ ...fields, id, startsAt: later, remindBefore: null });
+    expect(await db.event.findUniqueOrThrow({ where: { id } })).toMatchObject({ remindAt: null });
+  });
+
+  it('moves the reminder with a dragged event and reminds again', async () => {
+    const { id } = await createRemindedEvent();
+
+    await rescheduleEvent({ id, startsAt: new Date('2026-12-11T14:00:00Z'), endsAt: null, isAllDay: false });
+
+    expect(await db.event.findUniqueOrThrow({ where: { id } })).toMatchObject({
+      remindBefore: 60,
+      remindAt: new Date('2026-12-11T13:00:00Z'),
+      reminderSentAt: null,
+      reminderAttempts: 0,
+    });
+  });
+
+  it('recomputes the reminders of a series edit and keeps those of events that stay put', async () => {
+    const [first, second] = await createWeeklySeries(ann);
+    await db.event.updateMany({ data: { remindBefore: 60, remindAt: new Date(0) } });
+    await db.event.update({ where: { id: first?.id ?? '' }, data: sent });
+
+    await updateEventSeries({
+      ...input,
+      id: second?.id ?? '',
+      title: 'Physio',
+      startsAt: new Date('2026-12-17T09:30:00Z'),
+      remindBefore: 60,
+      recurrence: weekly,
+    });
+
+    const events = await db.event.findMany({ orderBy: { startsAt: 'asc' } });
+    expect(events.map(({ remindAt }) => remindAt?.toISOString())).toEqual([
+      '2026-12-10T08:30:00.000Z',
+      '2026-12-17T08:30:00.000Z',
+      '2026-12-24T08:30:00.000Z',
+      '2026-12-31T08:30:00.000Z',
+    ]);
+    expect(events[0]).toMatchObject(sent);
+    expect(events[1]).toMatchObject({ reminderSentAt: null, reminderAttempts: 0 });
+
+    // An hour later moves every event, so none keeps its sent mark.
+    await updateEventSeries({
+      ...input,
+      id: events[1]?.id ?? '',
+      startsAt: new Date('2026-12-17T10:30:00Z'),
+      remindBefore: 60,
+      recurrence: weekly,
+    });
+    expect(await db.event.count({ where: { reminderSentAt: { not: null } } })).toBe(0);
   });
 });
 

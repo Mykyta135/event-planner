@@ -13,6 +13,7 @@ export const eventSelect = {
   endsAt: true,
   isAllDay: true,
   importance: true,
+  remindBefore: true,
   // The rule the dialog shows; null for an event that doesn't repeat.
   series: { select: { frequency: true, interval: true, until: true } },
 } satisfies Prisma.EventSelect;

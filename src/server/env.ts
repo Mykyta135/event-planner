@@ -14,6 +14,8 @@ const envSchema = z
     EMAIL_FROM: z.string().min(3).max(320).optional(),
     // Links in emails are built on this, never on the request's Host header, which a client can set.
     APP_URL: z.url({ protocol: /^https?$/ }).optional(),
+    // The scheduler sends it as a Bearer token to the reminder run; without it the run is off.
+    CRON_SECRET: z.string().min(32).optional(),
   })
   .refine((values) => Boolean(values.AUTH_GOOGLE_ID) === Boolean(values.AUTH_GOOGLE_SECRET), {
     message: 'Set both AUTH_GOOGLE_ID and AUTH_GOOGLE_SECRET, or neither',

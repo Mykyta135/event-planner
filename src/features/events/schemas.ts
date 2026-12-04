@@ -8,6 +8,7 @@ import {
   occurrencesOf,
   type RecurrenceRule,
 } from '@/features/events/recurrence';
+import { REMINDER_OPTIONS } from '@/features/events/reminders';
 import { Frequency, Importance } from '@/generated/prisma/enums';
 import { z } from '@/lib/zod';
 
@@ -23,6 +24,7 @@ const eventFieldsSchema = z.object({
   endsAt: z.date().nullable(),
   isAllDay: z.boolean(),
   importance: z.enum(Importance),
+  remindBefore: z.literal(REMINDER_OPTIONS).nullable(),
 });
 
 const END_AFTER_START = { path: ['endsAt'], message: 'End after the start' };

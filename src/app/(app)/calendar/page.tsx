@@ -3,6 +3,7 @@ import type { Metadata } from 'next';
 import { calendarPeriod } from '@/features/events/calendar-period';
 import { EventCalendar } from '@/features/events/components/event-calendar';
 import { listEventsInRange } from '@/features/events/queries';
+import { canSendReminders } from '@/features/events/reminder-emails';
 import { loadCalendarSearchParams, toDayParam } from '@/features/events/search-params';
 
 export const metadata: Metadata = { title: 'Calendar' };
@@ -15,7 +16,7 @@ export default async function CalendarPage({ searchParams }: PageProps<'/calenda
 
   return (
     <Container sx={{ py: { xs: 2, md: 4 } }}>
-      <EventCalendar events={events} view={view} firstDay={firstDay} />
+      <EventCalendar events={events} view={view} firstDay={firstDay} canRemind={canSendReminders} />
     </Container>
   );
 }
