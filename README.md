@@ -2,6 +2,8 @@
 
 Plan your events on a calendar or as a list, filter them by importance and search by keyword.
 
+**Live demo:** https://event-planner-one-zeta.vercel.app — register with an email or sign in with Google.
+
 ![Month calendar with important and critical events highlighted](docs/screenshots/calendar.png)
 
 |                                                              |                                                                                        |
