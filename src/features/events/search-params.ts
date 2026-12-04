@@ -9,19 +9,19 @@ import {
   parseAsInteger,
   parseAsStringLiteral,
 } from 'nuqs/server';
+import { CALENDAR_VIEWS, isCalendarDay } from '@/features/events/calendar-period';
 import { IMPORTANCE_LEVELS } from '@/features/events/importance';
 import { SEARCH_QUERY_MAX_LENGTH } from '@/features/events/schemas';
 
-const MONTH_PATTERN = /^\d{4}-(0[1-9]|1[0-2])$/;
-
-/** A calendar month as `yyyy-MM`; anything else in the URL is ignored. */
-export const parseAsMonth = createParser({
-  parse: (value) => (MONTH_PATTERN.test(value) ? value : null),
+/** A calendar day as `yyyy-MM-dd`; anything else in the URL is ignored. */
+const parseAsCalendarDay = createParser({
+  parse: (value) => (isCalendarDay(value) ? value : null),
   serialize: (value: string) => value,
 });
 
-export function toMonthParam(date: Date): string {
-  return format(date, 'yyyy-MM');
+/** The browser's local day, the way the calendar shows it. */
+export function toDayParam(date: Date): string {
+  return format(date, 'yyyy-MM-dd');
 }
 
 // Not trimmed here: the search field is bound to this value, and trimming would eat the space the
@@ -47,7 +47,8 @@ export const EVENT_PERIODS = ['upcoming', 'past'] as const;
 export type EventPeriod = (typeof EVENT_PERIODS)[number];
 
 export const calendarSearchParams = {
-  month: parseAsMonth,
+  view: parseAsStringLiteral(CALENDAR_VIEWS).withDefault('month'),
+  date: parseAsCalendarDay,
   ...eventFilterParsers,
 };
 

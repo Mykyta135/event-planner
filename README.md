@@ -15,7 +15,8 @@ Plan your events on a calendar or as a list, filter them by importance and searc
 
 - Create, edit and delete events: title, date and time, description, importance (normal, important,
   critical).
-- Month calendar and a day-grouped, paginated list of upcoming and past events.
+- Month, week and day calendar views, and a day-grouped, paginated list of upcoming and past events.
+  The view and the shown date are in the URL, so a reload or a shared link opens the same period.
 - Importance filter and keyword search over title and description, kept in the URL.
 - Sign-in with email and password or with Google; every user sees only their own events.
 

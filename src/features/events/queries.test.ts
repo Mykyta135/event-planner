@@ -1,6 +1,6 @@
 import type { Session } from 'next-auth';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { EVENTS_PER_PAGE, listEventsAroundMonth, listEventsPage } from '@/features/events/queries';
+import { EVENTS_PER_PAGE, listEventsInRange, listEventsPage } from '@/features/events/queries';
 import type { EventFilters } from '@/features/events/search-params';
 import type { Importance } from '@/generated/prisma/enums';
 import { db } from '@/server/db';
@@ -132,7 +132,7 @@ describe('listEventsPage', () => {
   });
 });
 
-describe('listEventsAroundMonth', () => {
+describe('listEventsInRange', () => {
   it("returns only the user's events from the month and a week either side, oldest first", async () => {
     await db.event.createMany({
       data: [
@@ -146,7 +146,7 @@ describe('listEventsAroundMonth', () => {
       ],
     });
 
-    const events = await listEventsAroundMonth('2026-12', noFilters);
+    const events = await listEventsInRange('month', '2026-12-17', noFilters);
 
     expect(titlesOf(events)).toEqual([
       'Grid overflow',
@@ -154,6 +154,40 @@ describe('listEventsAroundMonth', () => {
       'Mid month',
       'Next month overflow',
     ]);
+  });
+
+  it('returns the Sunday-to-Saturday week around the date and a day either side', async () => {
+    await db.event.createMany({
+      data: [
+        eventAt(ann, 'Too early', '2026-12-04T23:59:59Z'),
+        eventAt(ann, 'Saturday before', '2026-12-05T00:00:00Z'),
+        eventAt(ann, 'Wednesday', '2026-12-09T10:00:00Z'),
+        eventAt(ann, 'Sunday after', '2026-12-13T23:59:59Z'),
+        eventAt(ann, 'Too late', '2026-12-14T00:00:00Z'),
+        eventAt(bob, "Bob's event", '2026-12-09T10:00:00Z'),
+      ],
+    });
+
+    const events = await listEventsInRange('week', '2026-12-10', noFilters);
+
+    expect(titlesOf(events)).toEqual(['Saturday before', 'Wednesday', 'Sunday after']);
+  });
+
+  it('returns the day and a day either side', async () => {
+    await db.event.createMany({
+      data: [
+        eventAt(ann, 'Too early', '2026-12-08T23:59:59Z'),
+        eventAt(ann, 'Day before', '2026-12-09T00:00:00Z'),
+        eventAt(ann, 'On the day', '2026-12-10T10:00:00Z'),
+        eventAt(ann, 'Day after', '2026-12-11T23:59:59Z'),
+        eventAt(ann, 'Too late', '2026-12-12T00:00:00Z'),
+        eventAt(bob, "Bob's event", '2026-12-10T10:00:00Z'),
+      ],
+    });
+
+    const events = await listEventsInRange('day', '2026-12-10', noFilters);
+
+    expect(titlesOf(events)).toEqual(['Day before', 'On the day', 'Day after']);
   });
 
   it('applies the keyword and importance filters', async () => {
@@ -165,7 +199,7 @@ describe('listEventsAroundMonth', () => {
       ],
     });
 
-    const events = await listEventsAroundMonth('2026-12', { q: 'review', importance: ['CRITICAL'] });
+    const events = await listEventsInRange('month', '2026-12-01', { q: 'review', importance: ['CRITICAL'] });
 
     expect(titlesOf(events)).toEqual(['Board review']);
   });
@@ -173,6 +207,6 @@ describe('listEventsAroundMonth', () => {
   it('sends a guest to the login page', async () => {
     auth.mockResolvedValue(null);
 
-    await expect(listEventsAroundMonth('2026-12', noFilters)).rejects.toThrow('NEXT_REDIRECT');
+    await expect(listEventsInRange('month', '2026-12-01', noFilters)).rejects.toThrow('NEXT_REDIRECT');
   });
 });
