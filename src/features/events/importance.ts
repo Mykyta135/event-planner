@@ -3,9 +3,16 @@ import { Importance } from '@/generated/prisma/enums';
 /** Lowest to highest; the order every picker and filter shows them in. */
 export const IMPORTANCE_LEVELS = Object.values(Importance);
 
-/** `color` is a theme palette key, so every view draws a level with the same colour. */
+type ImportanceDisplay = {
+  label: string;
+  /** Toggle colour in filters and the form; `standard` keeps normal events uncoloured. */
+  color: 'standard' | 'warning' | 'error';
+  /** Key of `palette.marker`, or null: only events that need attention are highlighted. */
+  marker: 'important' | 'critical' | null;
+};
+
 export const IMPORTANCE_DISPLAY = {
-  NORMAL: { label: 'Normal', color: 'info' },
-  IMPORTANT: { label: 'Important', color: 'warning' },
-  CRITICAL: { label: 'Critical', color: 'error' },
-} as const satisfies Record<Importance, { label: string; color: 'info' | 'warning' | 'error' }>;
+  NORMAL: { label: 'Normal', color: 'standard', marker: null },
+  IMPORTANT: { label: 'Important', color: 'warning', marker: 'important' },
+  CRITICAL: { label: 'Critical', color: 'error', marker: 'critical' },
+} as const satisfies Record<Importance, ImportanceDisplay>;

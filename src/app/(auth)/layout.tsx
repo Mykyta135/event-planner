@@ -4,6 +4,7 @@ import Paper from '@mui/material/Paper';
 import Stack from '@mui/material/Stack';
 import Typography from '@mui/material/Typography';
 import { redirect } from 'next/navigation';
+import { Marker } from '@/components/marker';
 import { auth } from '@/server/auth';
 
 const HIGHLIGHTS = [
@@ -23,17 +24,16 @@ export default async function AuthLayout({ children }: LayoutProps<'/'>) {
           justifyContent: 'center',
           gap: 4,
           px: 8,
-          bgcolor: 'primary.main',
-          color: 'primary.contrastText',
+          bgcolor: 'background.paper',
+          borderRight: 1,
+          borderColor: 'divider',
         }}
       >
         <EventNoteIcon sx={{ fontSize: 48 }} />
-        <Typography variant="h3" component="p">
-          Plan your events,
-          <br />
-          keep what matters in view.
+        <Typography variant="h3" component="p" sx={{ maxWidth: '12em', textWrap: 'balance' }}>
+          Plan your events, keep <Marker color="important">what matters</Marker> in view.
         </Typography>
-        <Stack component="ul" spacing={1.5} sx={{ m: 0, pl: 2.5, opacity: 0.85 }}>
+        <Stack component="ul" spacing={1.5} sx={{ m: 0, pl: 2.5, color: 'text.secondary' }}>
           {HIGHLIGHTS.map((highlight) => (
             <Typography component="li" key={highlight}>
               {highlight}

@@ -26,6 +26,7 @@ import {
   nextFullHour,
 } from '@/features/events/components/event-form-dialog';
 import { ImportanceChip } from '@/features/events/components/importance-chip';
+import { ImportanceMark } from '@/features/events/components/importance-mark';
 import type { EventItem, EventsPage } from '@/features/events/queries';
 import { EVENT_PERIODS, type EventPeriod, listSearchParams } from '@/features/events/search-params';
 import { useIsBrowser } from '@/lib/use-is-browser';
@@ -118,10 +119,13 @@ export function EventList({ events, page, pageCount, period }: EventListProps) {
           <Stack spacing={3}>
             {groups.map(({ day, events: dayEvents }) => (
               <Box component="section" key={day.toISOString()}>
-                <Typography variant="subtitle1" component="h2" sx={{ mb: 1, fontWeight: 600 }}>
+                <Typography
+                  variant="subtitle1"
+                  component="h2"
+                  sx={{ display: 'flex', gap: 1, alignItems: 'baseline', mb: 1, fontWeight: 700 }}
+                >
                   {dayName(day)}
                   <Box component="span" sx={{ color: 'text.secondary', fontWeight: 400 }}>
-                    {' · '}
                     {format(day, isThisYear(day) ? 'd MMMM' : 'd MMMM yyyy')}
                   </Box>
                 </Typography>
@@ -137,18 +141,21 @@ export function EventList({ events, page, pageCount, period }: EventListProps) {
                         <Typography
                           component="time"
                           dateTime={event.startsAt.toISOString()}
-                          variant="body2"
+                          // Read like a timetable: the time is the first thing the eye scans down.
                           sx={{
-                            width: 44,
+                            width: 52,
                             flexShrink: 0,
-                            fontWeight: 600,
+                            fontSize: '1.0625rem',
+                            fontWeight: 700,
                             fontVariantNumeric: 'tabular-nums',
                           }}
                         >
                           {format(event.startsAt, 'HH:mm')}
                         </Typography>
                         <ListItemText
-                          primary={event.title}
+                          primary={
+                            <ImportanceMark importance={event.importance}>{event.title}</ImportanceMark>
+                          }
                           secondary={event.description}
                           slotProps={{ primary: { noWrap: true }, secondary: { noWrap: true } }}
                           sx={{ minWidth: 0, my: 0 }}
