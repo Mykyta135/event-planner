@@ -1,0 +1,85 @@
+import type { Session } from 'next-auth';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { createEvent, deleteEvent, updateEvent } from '@/features/events/actions';
+import { db } from '@/server/db';
+import { createTestUser, sessionFor } from '../../../tests/fixtures';
+
+const { auth } = vi.hoisted(() => ({ auth: vi.fn<() => Promise<Session | null>>() }));
+vi.mock('@/server/auth', () => ({ auth }));
+vi.mock('next/cache', () => ({ revalidatePath: vi.fn() }));
+
+const input = {
+  title: 'Dentist',
+  description: '',
+  startsAt: new Date('2026-12-10T09:30:00Z'),
+  importance: 'IMPORTANT' as const,
+};
+
+let ann: string;
+let bob: string;
+
+beforeEach(async () => {
+  ann = await createTestUser('Ann');
+  bob = await createTestUser('Bob');
+  auth.mockResolvedValue(sessionFor(ann));
+});
+
+describe('createEvent', () => {
+  it('creates an event owned by the signed-in user', async () => {
+    const response = await createEvent({ ...input, title: '  Dentist  ' });
+
+    expect(response).toMatchObject({
+      result: { data: { title: 'Dentist', description: null, importance: 'IMPORTANT' } },
+    });
+    expect(await db.event.findFirstOrThrow()).toMatchObject({ userId: ann, startsAt: input.startsAt });
+  });
+
+  it('returns BAD_REQUEST for an empty title and creates nothing', async () => {
+    const response = await createEvent({ ...input, title: '   ' });
+
+    expect(response).toMatchObject({ error: { data: { code: 'BAD_REQUEST' } } });
+    expect(await db.event.count()).toBe(0);
+  });
+
+  it('returns UNAUTHORIZED without a session', async () => {
+    auth.mockResolvedValue(null);
+
+    expect(await createEvent(input)).toMatchObject({ error: { data: { code: 'UNAUTHORIZED' } } });
+    expect(await db.event.count()).toBe(0);
+  });
+});
+
+describe('updateEvent', () => {
+  it("updates the user's own event", async () => {
+    const { id } = await db.event.create({ data: { ...input, userId: ann } });
+
+    const response = await updateEvent({ ...input, id, title: 'Dentist, moved', importance: 'CRITICAL' });
+
+    expect(response).toMatchObject({ result: { data: { title: 'Dentist, moved', importance: 'CRITICAL' } } });
+  });
+
+  it("returns NOT_FOUND for another user's event and leaves it unchanged", async () => {
+    const { id } = await db.event.create({ data: { ...input, userId: bob } });
+
+    const response = await updateEvent({ ...input, id, title: 'Hijacked' });
+
+    expect(response).toMatchObject({ error: { data: { code: 'NOT_FOUND' } } });
+    expect(await db.event.findUniqueOrThrow({ where: { id } })).toMatchObject({ title: 'Dentist' });
+  });
+});
+
+describe('deleteEvent', () => {
+  it("deletes the user's own event", async () => {
+    const { id } = await db.event.create({ data: { ...input, userId: ann } });
+
+    expect(await deleteEvent({ id })).toEqual({ result: { data: undefined } });
+    expect(await db.event.count()).toBe(0);
+  });
+
+  it("returns NOT_FOUND for another user's event and keeps it", async () => {
+    const { id } = await db.event.create({ data: { ...input, userId: bob } });
+
+    expect(await deleteEvent({ id })).toMatchObject({ error: { data: { code: 'NOT_FOUND' } } });
+    expect(await db.event.count()).toBe(1);
+  });
+});

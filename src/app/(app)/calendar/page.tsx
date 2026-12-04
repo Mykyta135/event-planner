@@ -1,16 +1,19 @@
 import Container from '@mui/material/Container';
-import Typography from '@mui/material/Typography';
 import type { Metadata } from 'next';
+import { EventCalendar } from '@/features/events/components/event-calendar';
+import { listEventsAroundMonth } from '@/features/events/queries';
+import { loadCalendarSearchParams, toMonthParam } from '@/features/events/search-params';
 
 export const metadata: Metadata = { title: 'Calendar' };
 
-export default function CalendarPage() {
+export default async function CalendarPage({ searchParams }: PageProps<'/calendar'>) {
+  const { month } = await loadCalendarSearchParams(searchParams);
+  const visibleMonth = month ?? toMonthParam(new Date());
+  const events = await listEventsAroundMonth(visibleMonth);
+
   return (
-    <Container sx={{ py: 4 }}>
-      <Typography variant="h4" component="h1" gutterBottom>
-        Calendar
-      </Typography>
-      <Typography color="text.secondary">Your events will appear here.</Typography>
+    <Container sx={{ py: { xs: 2, md: 4 } }}>
+      <EventCalendar events={events} month={visibleMonth} />
     </Container>
   );
 }

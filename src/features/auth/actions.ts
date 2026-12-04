@@ -4,8 +4,8 @@ import { TRPCError } from '@trpc/server';
 import { CredentialsSignin } from 'next-auth';
 import { googleLoginInputSchema, loginInputSchema, registerInputSchema } from '@/features/auth/schemas';
 import { createUser } from '@/features/auth/users';
-import { Prisma } from '@/generated/prisma/client';
 import { signIn, signOut } from '@/server/auth';
+import { isUniqueViolation } from '@/server/prisma-errors';
 import { createAction, publicProcedure } from '@/server/trpc';
 
 const HOME_PATH = '/calendar';
@@ -17,7 +17,7 @@ export const register = createAction(
     try {
       await createUser(input);
     } catch (error) {
-      if (error instanceof Prisma.PrismaClientKnownRequestError && error.code === 'P2002') {
+      if (isUniqueViolation(error)) {
         throw new TRPCError({
           code: 'CONFLICT',
           message: 'An account with this email already exists',
