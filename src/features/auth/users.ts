@@ -50,6 +50,10 @@ export async function deleteUser(user: { id: string; email: string }): Promise<b
   return count === 1;
 }
 
+export async function userExists(id: string): Promise<boolean> {
+  return (await db.user.count({ where: { id } })) === 1;
+}
+
 /**
  * True when the email belongs to an account with a password. Registration doesn't verify
  * emails, so such an account may have been created by someone else: Google must not sign in to it.
