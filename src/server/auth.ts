@@ -4,7 +4,7 @@ import Credentials from 'next-auth/providers/credentials';
 import Google from 'next-auth/providers/google';
 import { loginSchema } from '@/features/auth/schemas';
 import { verifyCredentialsWithLimit } from '@/features/auth/sign-in-limits';
-import { hasPasswordAccount, upsertGoogleUser, userExists } from '@/features/auth/users';
+import { hasPasswordAccount, isSessionValid, upsertGoogleUser } from '@/features/auth/users';
 import { env } from '@/server/env';
 import { clientIp } from '@/server/rate-limit';
 
@@ -63,9 +63,9 @@ export const { handlers, auth, signIn, signOut } = NextAuth({
         token.sub = user.id;
         return token;
       }
-      // A JWT can't be revoked, so every read checks that its account still exists. After the
-      // account is deleted on one device, `null` clears the cookie on the others.
-      if (!token.sub || !(await userExists(token.sub))) return null;
+      // A JWT can't be revoked, so every read checks its account in one primary-key lookup. After
+      // the account is deleted or its password reset, `null` clears the cookie on other devices.
+      if (!token.sub || !(await isSessionValid(token.sub, token.iat))) return null;
       return token;
     },
     session({ session, token }) {

@@ -50,8 +50,18 @@ export async function deleteUser(user: { id: string; email: string }): Promise<b
   return count === 1;
 }
 
-export async function userExists(id: string): Promise<boolean> {
-  return (await db.user.count({ where: { id } })) === 1;
+/**
+ * Whether a session JWT still holds: its account exists and the password hasn't been reset since
+ * the token was issued. `issuedAt` is the JWT's `iat` in seconds; it is missing only while the
+ * token is being created at sign-in.
+ */
+export async function isSessionValid(id: string, issuedAt: number | undefined): Promise<boolean> {
+  const user = await db.user.findUnique({ where: { id }, select: { passwordChangedAt: true } });
+  if (!user) return false;
+  if (!user.passwordChangedAt || issuedAt === undefined) return true;
+  // `iat` has whole seconds, so the change is rounded down too: a sign-in right after a reset
+  // must not count as before it.
+  return issuedAt >= Math.floor(user.passwordChangedAt.getTime() / 1000);
 }
 
 /**
