@@ -38,6 +38,7 @@ import { FormTextField } from '@/components/form-text-field';
 import { createEvent, updateEvent, updateEventSeries } from '@/features/events/actions';
 import { DeleteEventDialog } from '@/features/events/components/delete-event-dialog';
 import { type SeriesScope, SeriesScopeDialog } from '@/features/events/components/series-scope-dialog';
+import { ShareDialog } from '@/features/events/components/share-dialog';
 import { IMPORTANCE_DISPLAY, IMPORTANCE_LEVELS } from '@/features/events/importance';
 import type { EventItem } from '@/features/events/queries';
 import {
@@ -113,6 +114,7 @@ function isSameRule(rule: EventInput['recurrence'], series: EventItem['series'])
 export function EventFormDialog({ event, startsAt, canRemind, onClose }: EventFormDialogProps) {
   const isFullScreen = useMediaQuery(useTheme().breakpoints.down('sm'));
   const [isConfirmingDelete, setIsConfirmingDelete] = useState(false);
+  const [isSharing, setIsSharing] = useState(false);
   // An edit to an event in a series waits here while the user picks this event or all of them.
   const [seriesEdit, setSeriesEdit] = useState<EventInput | null>(null);
   const [seriesEditScope, setSeriesEditScope] = useState<SeriesScope | null>(null);
@@ -416,9 +418,14 @@ export function EventFormDialog({ event, startsAt, canRemind, onClose }: EventFo
         </DialogContent>
         <DialogActions sx={{ px: 3, pb: 2 }}>
           {event && (
-            <Button color="error" onClick={() => setIsConfirmingDelete(true)} sx={{ mr: 'auto' }}>
-              Delete
-            </Button>
+            <>
+              <Button color="error" onClick={() => setIsConfirmingDelete(true)}>
+                Delete
+              </Button>
+              <Button onClick={() => setIsSharing(true)} sx={{ mr: 'auto' }}>
+                Share
+              </Button>
+            </>
           )}
           <Button onClick={onClose} color="inherit">
             Cancel
@@ -432,6 +439,9 @@ export function EventFormDialog({ event, startsAt, canRemind, onClose }: EventFo
       {event && isConfirmingDelete && (
         <DeleteEventDialog event={event} onCancel={() => setIsConfirmingDelete(false)} onDeleted={onClose} />
       )}
+
+      {/* Outside the form: React events bubble through portals, so its submit would save this one. */}
+      {event && isSharing && <ShareDialog event={event} onClose={() => setIsSharing(false)} />}
 
       {seriesEdit && (
         <SeriesScopeDialog

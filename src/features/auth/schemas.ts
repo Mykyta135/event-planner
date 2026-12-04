@@ -1,7 +1,8 @@
 import { z } from '@/lib/zod';
 
 // Trimmed and lower-cased before the check, so "Ann@Mail.com " and "ann@mail.com" are one account.
-const email = z
+// Sharing uses it too: a shared address must compare equal to the stored account email.
+export const email = z
   .string()
   .trim()
   .toLowerCase()

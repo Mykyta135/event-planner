@@ -25,7 +25,14 @@ Plan your events on a calendar or as a list, filter them by importance and searc
   or deleting a repeating event asks whether it is this event or all of them; dragging moves only
   the one event. A repeat icon marks them in the calendar and the list.
 - Importance filter and keyword search over title and description, kept in the URL.
-- Sign-in with email and password or with Google; every user sees only their own events.
+- Sign-in with email and password or with Google; every user sees only their own events, except
+  those someone chose to share with them.
+- Read-only sharing by email, opt-in per event or for a whole series. The recipient sees the event
+  in the calendar and the list, marked "Shared by <owner>", once they sign in with that email and
+  verify it; they can't change or move it, only remove it from their own calendar. The owner sees
+  who has it and can revoke each address. The answer is the same whether the address has an
+  account, nothing is emailed, an event goes to at most 20 addresses, and sharing is limited to 30
+  times an hour. Editing all events of a series keeps its series-wide shares.
 - Password guessing is throttled in Postgres, shared by every serverless instance: 5 failed sign-ins
   per email and IP and 30 per IP in 15 minutes, 5 registrations per IP an hour. The limit is never
   on the email alone, so nobody can lock another user out.
@@ -125,6 +132,9 @@ tests/          shared test setup; tests sit next to the code they cover
   modules called from server components instead.
 - **Access control is in the data layer.** The proxy redirect is only a convenience. Every procedure and
   query checks the session and filters by its user id; another user's event answers `NOT_FOUND`.
+  Reads also take events shared with the user's verified email, in the same query; writes stay
+  owner-only, so a recipient's edit finds no event. A share follows the address, not an account,
+  so an unverified account with someone else's email never sees it.
 - **One schema per input.** The same zod schema validates the form in the browser and the action on the
   server.
 - **No auth database adapter.** Sessions are JWTs that last a week. Each request checks that the
@@ -154,10 +164,12 @@ tab to check it. GitHub can start scheduled runs some minutes late, so a reminde
 
 ## Not done
 
-- Sharing.
 - Reminders by email only, one per event, and they give the time in UTC: the server doesn't know
   the user's time zone. Resend's rate limit isn't paced, so a run with many due reminders can see
   sends refused and retried.
+- Shared editing, sharing with groups or by link, and telling the recipient by email. Reminders go
+  to the owner only, never to recipients. The owner's calendar doesn't mark which of their events
+  are shared; the share dialog lists it.
 - Open-ended series, rules like "every second Tuesday" or "weekdays only", and "this and following
   events" edits.
 - Multi-day all-day events: the form makes an all-day event one day long.
