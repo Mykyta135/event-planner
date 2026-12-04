@@ -20,6 +20,7 @@ import {
   updateEventInputSchema,
   updateEventSeriesInputSchema,
 } from '@/features/events/schemas';
+import { emailsSharedWithAll, eventAndItsSeries, shareEvents } from '@/features/events/sharing';
 import type { Prisma } from '@/generated/prisma/client';
 import type { z } from '@/lib/zod';
 import { db } from '@/server/db';
@@ -219,18 +220,31 @@ export const updateEventSeries = createAction(
             : { id, userId: ctx.userId },
           select: reminderStateSelect,
         });
+        // Who the whole series is shared with keeps access to the new events; a share of one event
+        // is a single-event change, undone like the others.
+        const sharedEmails = await emailsSharedWithAll(tx, { userId: ctx.userId, ...eventAndItsSeries(id) });
         if (edited.series) {
           await tx.eventSeries.delete({ where: { id: edited.series.id, userId: ctx.userId } });
         } else {
           await tx.event.delete({ where: { id, userId: ctx.userId } });
         }
-        if (!recurrence) return createSingleEvent(tx, ctx.userId, fields, replaced);
-
         // Moving one event of a series by a day moves the whole series by a day.
-        const first = edited.series
-          ? shiftedFirstOccurrence(edited.series.startsAt, edited.startsAt, fields, recurrence.timeZone)
-          : fields;
-        return createSeries(tx, ctx.userId, fields, first, recurrence, replaced);
+        const created = !recurrence
+          ? await createSingleEvent(tx, ctx.userId, fields, replaced)
+          : await createSeries(
+              tx,
+              ctx.userId,
+              fields,
+              edited.series
+                ? shiftedFirstOccurrence(edited.series.startsAt, edited.startsAt, fields, recurrence.timeZone)
+                : fields,
+              recurrence,
+              replaced,
+            );
+        if (created && sharedEmails.length > 0) {
+          await shareEvents(tx, { userId: ctx.userId, ...eventAndItsSeries(created.id) }, sharedEmails);
+        }
+        return created;
       });
       refreshEventViews();
       return event;

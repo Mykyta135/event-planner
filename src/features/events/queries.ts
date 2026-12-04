@@ -1,6 +1,7 @@
 import 'server-only';
 import { addDays, calendarPeriod, type CalendarView } from '@/features/events/calendar-period';
 import type { EventFilters, EventPeriod } from '@/features/events/search-params';
+import { visibleEvents } from '@/features/events/sharing';
 import { type Prisma } from '@/generated/prisma/client';
 import { db } from '@/server/db';
 import { requireUserId } from '@/server/session';
@@ -18,7 +19,25 @@ export const eventSelect = {
   series: { select: { frequency: true, interval: true, until: true } },
 } satisfies Prisma.EventSelect;
 
-export type EventItem = Prisma.EventGetPayload<{ select: typeof eventSelect }>;
+// The owner tells own events from shared ones; only their name is passed on, for "Shared by".
+const listedEventSelect = {
+  ...eventSelect,
+  userId: true,
+  user: { select: { name: true } },
+} satisfies Prisma.EventSelect;
+
+type ListedEvent = Prisma.EventGetPayload<{ select: typeof listedEventSelect }>;
+
+export type EventItem = Omit<ListedEvent, 'userId' | 'user'> & {
+  /** The owner's name for an event shared with the user, null for the user's own. */
+  sharedBy: string | null;
+};
+
+// A reminder is the owner's own setting and goes only to them, so a recipient isn't shown it.
+function toEventItem({ userId: ownerId, user: owner, ...event }: ListedEvent, userId: string): EventItem {
+  if (ownerId === userId) return { ...event, sharedBy: null };
+  return { ...event, remindBefore: null, sharedBy: owner.name };
+}
 
 // The period is read in UTC, but the browser shows it in its own time zone: a day either side covers
 // any offset. The month grid also shows up to six days of the neighbouring months, so it takes a week.
@@ -58,7 +77,7 @@ function matchingFilters({ q, importance }: EventFilters): Prisma.EventWhereInpu
 }
 
 /**
- * The signed-in user's events that match the filters, oldest first, around the month, week or day
+ * The signed-in user's events, and those shared with them, that match the filters, oldest first, around the month, week or day
  * that the calendar shows for `day` (`yyyy-MM-dd`).
  */
 export async function listEventsInRange(
@@ -71,14 +90,18 @@ export async function listEventsInRange(
   const from = addDays(start, -RANGE_PADDING_DAYS[view]);
   const to = addDays(end, RANGE_PADDING_DAYS[view]);
 
-  return db.event.findMany({
-    // Overlaps the range: starts before it ends and ends after it starts. AND, because both this and
-    // the keyword filter are ORs.
-    where: { userId, startsAt: { lt: to }, AND: [endingAtOrAfter(from), matchingFilters(filters)] },
+  const events = await db.event.findMany({
+    // Overlaps the range: starts before it ends and ends after it starts. AND, because this, the
+    // keyword filter and the visibility rule are all ORs.
+    where: {
+      startsAt: { lt: to },
+      AND: [await visibleEvents(userId), endingAtOrAfter(from), matchingFilters(filters)],
+    },
     orderBy: { startsAt: 'asc' },
     take: MAX_EVENTS_IN_RANGE,
-    select: eventSelect,
+    select: listedEventSelect,
   });
+  return events.map((event) => toEventItem(event, userId));
 }
 
 type EventsPageRequest = EventFilters & { period: EventPeriod; page: number };
@@ -86,7 +109,7 @@ type EventsPageRequest = EventFilters & { period: EventPeriod; page: number };
 export type EventsPage = { events: EventItem[]; page: number; pageCount: number };
 
 /**
- * One page of the signed-in user's upcoming (soonest first) or past (latest first) events that
+ * One page of the signed-in user's upcoming (soonest first) or past (latest first) events, shared ones included, that
  * match the filters. A page outside the range, from an old link or a hand-edited URL, is clamped.
  */
 export async function listEventsPage({ period, page, ...filters }: EventsPageRequest): Promise<EventsPage> {
@@ -94,8 +117,11 @@ export async function listEventsPage({ period, page, ...filters }: EventsPageReq
   const now = new Date();
   // An event that has started but not ended is still upcoming, at the top of the list.
   const where: Prisma.EventWhereInput = {
-    userId,
-    AND: [period === 'upcoming' ? endingAtOrAfter(now) : endedBefore(now), matchingFilters(filters)],
+    AND: [
+      await visibleEvents(userId),
+      period === 'upcoming' ? endingAtOrAfter(now) : endedBefore(now),
+      matchingFilters(filters),
+    ],
   };
 
   const pageCount = Math.ceil((await db.event.count({ where })) / EVENTS_PER_PAGE);
@@ -107,7 +133,7 @@ export async function listEventsPage({ period, page, ...filters }: EventsPageReq
     orderBy: { startsAt: period === 'upcoming' ? 'asc' : 'desc' },
     skip: (currentPage - 1) * EVENTS_PER_PAGE,
     take: EVENTS_PER_PAGE,
-    select: eventSelect,
+    select: listedEventSelect,
   });
-  return { events, page: currentPage, pageCount };
+  return { events: events.map((event) => toEventItem(event, userId)), page: currentPage, pageCount };
 }
