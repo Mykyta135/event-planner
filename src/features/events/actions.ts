@@ -6,6 +6,7 @@ import { eventSelect } from '@/features/events/queries';
 import {
   createEventInputSchema,
   deleteEventInputSchema,
+  MAX_EVENTS_PER_USER,
   rescheduleEventInputSchema,
   updateEventInputSchema,
 } from '@/features/events/schemas';
@@ -27,6 +28,14 @@ function refreshEventViews() {
 
 export const createEvent = createAction(
   protectedProcedure.input(createEventInputSchema).mutation(async ({ ctx, input }) => {
+    // Concurrent requests can pass the count together and overshoot by a few, which a storage cap
+    // can tolerate; making it exact would need a lock on every create.
+    if ((await db.event.count({ where: { userId: ctx.userId } })) >= MAX_EVENTS_PER_USER) {
+      throw new TRPCError({
+        code: 'FORBIDDEN',
+        message: `You can keep up to ${MAX_EVENTS_PER_USER} events. Delete some to add more.`,
+      });
+    }
     const event = await db.event.create({
       data: { ...input, description: input.description || null, userId: ctx.userId },
       select: eventSelect,
