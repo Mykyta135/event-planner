@@ -14,6 +14,9 @@
     "typecheck": "next typegen && tsc --noEmit",
     "format": "prettier --write .",
     "format:check": "prettier --check .",
+    "db:migrate": "prisma migrate dev",
+    "db:deploy": "prisma migrate deploy",
+    "postinstall": "prisma generate",
     "prepare": "husky"
   },
   "dependencies": {
@@ -23,13 +26,18 @@
     "@mui/icons-material": "^9.6.0",
     "@mui/material": "^9.6.0",
     "@mui/material-nextjs": "^9.6.0",
+    "@prisma/adapter-pg": "7.10.1",
+    "@prisma/client": "7.10.1",
     "next": "16.5.0",
     "react": "19.3.1",
-    "react-dom": "19.3.1"
+    "react-dom": "19.3.1",
+    "server-only": "^0.0.1",
+    "zod": "^4.6.7"
   },
   "devDependencies": {
     "@commitlint/cli": "^21.3.0",
     "@commitlint/config-conventional": "^21.3.0",
+    "@next/env": "16.5.0",
     "@types/node": "^22.20.7",
     "@types/react": "^19",
     "@types/react-dom": "^19",
@@ -39,6 +47,7 @@
     "husky": "^9.1.7",
     "lint-staged": "^17.6.3",
     "prettier": "^3.10.2",
+    "prisma": "7.10.1",
     "typescript": "^5",
     "typescript-eslint": "^8.74.0"
   },

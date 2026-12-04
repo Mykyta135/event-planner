@@ -1,3 +1,8 @@
+# Prisma downloads its migration engine in a postinstall script; nothing else needs to run one.
+onlyBuiltDependencies:
+  - '@prisma/engines'
+  - prisma
+
 ignoredBuiltDependencies:
   - sharp
   - unrs-resolver
