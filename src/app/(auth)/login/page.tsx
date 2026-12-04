@@ -31,7 +31,7 @@ export default async function LoginPage({ searchParams }: PageProps<'/login'>) {
       {error && (
         <Alert severity="error">
           {error === PASSWORD_ACCOUNT_ERROR
-            ? 'This email has an account with a password. Sign in with your password below.'
+            ? 'This email has an account with a password that isn’t verified yet. Sign in with your password below; once you verify your email, Google works too.'
             : 'Google sign-in didn’t go through. Try again.'}
         </Alert>
       )}

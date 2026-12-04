@@ -47,7 +47,7 @@ describe('sendPasswordResetLink', () => {
   });
 
   it('sends nothing to an account created through Google', async () => {
-    await upsertGoogleUser({ name: 'Ann', email: ann.email, image: null });
+    await upsertGoogleUser({ name: 'Ann', email: ann.email, image: null, emailVerifiedAt: new Date() });
 
     await sendPasswordResetLink(ann.email);
 
@@ -95,5 +95,35 @@ describe('resetPasswordWithToken', () => {
 
     expect(await isSessionValid(id, earlierSession)).toBe(false);
     expect(await isSessionValid(id, nowSeconds())).toBe(true);
+  });
+
+  it('verifies an unverified email, since the link reached its inbox', async () => {
+    const token = await emailedToken();
+
+    await resetPasswordWithToken({ token, password: newPassword });
+
+    const { emailVerifiedAt } = await db.user.findUniqueOrThrow({ where: { email: ann.email } });
+    expect(emailVerifiedAt).toBeInstanceOf(Date);
+  });
+
+  it('keeps the first verification time of an account already verified', async () => {
+    const firstVerifiedAt = new Date('2026-01-01T00:00:00Z');
+    await db.user.update({ where: { email: ann.email }, data: { emailVerifiedAt: firstVerifiedAt } });
+    const token = await emailedToken();
+
+    await resetPasswordWithToken({ token, password: newPassword });
+
+    const { emailVerifiedAt } = await db.user.findUniqueOrThrow({ where: { email: ann.email } });
+    expect(emailVerifiedAt).toEqual(firstVerifiedAt);
+  });
+
+  it('verifies nothing when the link is refused', async () => {
+    const token = await emailedToken();
+    await db.authToken.updateMany({ data: { expiresAt: new Date(Date.now() - 1000) } });
+
+    await resetPasswordWithToken({ token, password: newPassword });
+
+    const { emailVerifiedAt } = await db.user.findUniqueOrThrow({ where: { email: ann.email } });
+    expect(emailVerifiedAt).toBeNull();
   });
 });

@@ -5,8 +5,11 @@ import Toolbar from '@mui/material/Toolbar';
 import Typography from '@mui/material/Typography';
 import { redirect } from 'next/navigation';
 import { UserMenu } from '@/features/auth/components/user-menu';
+import { VerifyEmailBanner } from '@/features/auth/components/verify-email-banner';
+import { findUnverifiedEmail } from '@/features/auth/email-verification';
 import { EventViewTabs } from '@/features/events/components/event-view-tabs';
 import { auth } from '@/server/auth';
+import { isEmailEnabled } from '@/server/email';
 
 export default async function AppLayout({ children }: LayoutProps<'/'>) {
   // The proxy already redirects guests; this covers a session that expired after it ran.
@@ -14,6 +17,8 @@ export default async function AppLayout({ children }: LayoutProps<'/'>) {
   if (!session) redirect('/login');
 
   const { name, email, image } = session.user;
+  // From the database, not the JWT: the session was issued before the link was opened.
+  const unverifiedEmail = isEmailEnabled ? await findUnverifiedEmail(session.user.id) : null;
 
   return (
     <Box sx={{ minHeight: '100dvh', display: 'flex', flexDirection: 'column' }}>
@@ -29,6 +34,7 @@ export default async function AppLayout({ children }: LayoutProps<'/'>) {
           <UserMenu user={{ name: name ?? email ?? 'Account', email: email ?? '', image: image ?? null }} />
         </Toolbar>
       </AppBar>
+      {unverifiedEmail && <VerifyEmailBanner email={unverifiedEmail} />}
       <Box component="main" sx={{ flexGrow: 1 }}>
         {children}
       </Box>

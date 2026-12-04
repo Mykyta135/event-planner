@@ -23,6 +23,8 @@ model User {
   /// Set by a password reset; session JWTs issued before it are refused.
   passwordChangedAt DateTime?     @map("password_changed_at") @db.Timestamptz
   image             String?       @db.VarChar(2048)
+  /// When the owner proved they read this address: a link from our email, or Google saying so.
+  emailVerifiedAt   DateTime?     @map("email_verified_at") @db.Timestamptz
   createdAt         DateTime      @default(now()) @map("created_at") @db.Timestamptz
   events            Event[]
   authTokens        AuthToken[]

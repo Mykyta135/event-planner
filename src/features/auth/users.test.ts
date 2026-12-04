@@ -3,13 +3,14 @@ import {
   createUser,
   deleteUser,
   findUserByCredentials,
-  hasPasswordAccount,
   isSessionValid,
+  isUnverifiedPasswordAccount,
   upsertGoogleUser,
 } from '@/features/auth/users';
 import { db } from '@/server/db';
 
 const ann = { name: 'Ann', email: 'ann@example.com', password: 'correct horse' };
+const annFromGoogle = { name: 'Ann', email: ann.email, image: null, emailVerifiedAt: new Date() };
 
 describe('findUserByCredentials', () => {
   it('returns the session user without the password hash for the right password', async () => {
@@ -40,21 +41,39 @@ describe('findUserByCredentials', () => {
   });
 
   it('returns null for an account created through Google', async () => {
-    await upsertGoogleUser({ name: 'Ann', email: ann.email, image: null });
+    await upsertGoogleUser(annFromGoogle);
 
     expect(await findUserByCredentials(ann.email, '')).toBeNull();
   });
 });
 
 describe('upsertGoogleUser', () => {
-  it('signs a returning Google user into their account', async () => {
-    const created = await upsertGoogleUser({ name: 'Ann', email: ann.email, image: null });
+  it('creates a new Google user with the verification time it is given', async () => {
+    const user = await upsertGoogleUser(annFromGoogle);
 
-    const user = await upsertGoogleUser({ name: 'Ann G.', email: ann.email, image: null });
+    const { emailVerifiedAt } = await db.user.findUniqueOrThrow({ where: { id: user.id } });
+    expect(emailVerifiedAt).toEqual(annFromGoogle.emailVerifiedAt);
+  });
+
+  it('signs a returning Google user into their account', async () => {
+    const created = await upsertGoogleUser(annFromGoogle);
+
+    const user = await upsertGoogleUser({ ...annFromGoogle, name: 'Ann G.' });
 
     expect(user.id).toBe(created.id);
     expect(user.name).toBe('Ann');
     expect(await db.user.count()).toBe(1);
+  });
+
+  it('links to a verified password account, which keeps its password', async () => {
+    const created = await createUser(ann);
+    await db.user.update({ where: { id: created.id }, data: { emailVerifiedAt: new Date() } });
+
+    const user = await upsertGoogleUser(annFromGoogle);
+
+    expect(user.id).toBe(created.id);
+    expect(await db.user.count()).toBe(1);
+    expect(await findUserByCredentials(ann.email, ann.password)).toMatchObject({ id: created.id });
   });
 });
 
@@ -78,17 +97,24 @@ describe('isSessionValid', () => {
   });
 });
 
-describe('hasPasswordAccount', () => {
-  it('is true for an account registered with a password', async () => {
+describe('isUnverifiedPasswordAccount', () => {
+  it('is true for a password account whose email is not verified, so Google is refused', async () => {
     await createUser(ann);
 
-    expect(await hasPasswordAccount(ann.email)).toBe(true);
+    expect(await isUnverifiedPasswordAccount(ann.email)).toBe(true);
+  });
+
+  it('is false once the password account has verified its email, so Google may link', async () => {
+    const { id } = await createUser(ann);
+    await db.user.update({ where: { id }, data: { emailVerifiedAt: new Date() } });
+
+    expect(await isUnverifiedPasswordAccount(ann.email)).toBe(false);
   });
 
   it('is false for a Google account and for an unknown email', async () => {
-    await upsertGoogleUser({ name: 'Ann', email: ann.email, image: null });
+    await upsertGoogleUser(annFromGoogle);
 
-    expect(await hasPasswordAccount(ann.email)).toBe(false);
-    expect(await hasPasswordAccount('nobody@example.com')).toBe(false);
+    expect(await isUnverifiedPasswordAccount(ann.email)).toBe(false);
+    expect(await isUnverifiedPasswordAccount('nobody@example.com')).toBe(false);
   });
 });

@@ -4,6 +4,11 @@ import { TRPCError } from '@trpc/server';
 import { headers } from 'next/headers';
 import { CredentialsSignin } from 'next-auth';
 import {
+  findUnverifiedEmail,
+  isVerificationResendAllowed,
+  sendVerificationEmail,
+} from '@/features/auth/email-verification';
+import {
   deleteAccountSchema,
   googleLoginInputSchema,
   loginInputSchema,
@@ -16,6 +21,7 @@ import {
 } from '@/features/auth/sign-in-limits';
 import { createUser, deleteUser } from '@/features/auth/users';
 import { signIn, signOut } from '@/server/auth';
+import { isEmailEnabled } from '@/server/email';
 import { isUniqueViolation } from '@/server/prisma-errors';
 import { clientIp } from '@/server/rate-limit';
 import { createAction, protectedProcedure, publicProcedure } from '@/server/trpc';
@@ -27,9 +33,7 @@ const HOME_PATH = '/calendar';
 export const register = createAction(
   publicProcedure.input(registerInputSchema).mutation(async ({ input }) => {
     if (!(await isRegistrationAllowed(clientIp(await headers())))) throw tooManyAttemptsError();
-    try {
-      await createUser(input);
-    } catch (error) {
+    const user = await createUser(input).catch((error: unknown) => {
       if (isUniqueViolation(error)) {
         throw new TRPCError({
           code: 'CONFLICT',
@@ -37,12 +41,34 @@ export const register = createAction(
         });
       }
       throw error;
+    });
+    // Unverified users can use the app and the banner offers a new link, so a failed send must not
+    // fail the registration. The error names only Resend's status, never the address.
+    if (isEmailEnabled) {
+      await sendVerificationEmail(user).catch((error: unknown) => {
+        console.error('Verification email not sent', error);
+      });
     }
     await signIn('credentials', {
       email: input.email,
       password: input.password,
       redirectTo: input.callbackPath ?? HOME_PATH,
     });
+  }),
+);
+
+export const resendVerificationEmail = createAction(
+  protectedProcedure.mutation(async ({ ctx }) => {
+    const email = await findUnverifiedEmail(ctx.userId);
+    // Already verified (the link was opened in another tab): there is nothing to resend.
+    if (!email) return;
+    if (!(await isVerificationResendAllowed(ctx.userId))) {
+      throw new TRPCError({
+        code: 'TOO_MANY_REQUESTS',
+        message: 'You can ask for 3 links an hour. Check your inbox or try again later.',
+      });
+    }
+    await sendVerificationEmail({ id: ctx.userId, email });
   }),
 );
 
