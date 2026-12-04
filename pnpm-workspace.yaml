@@ -4,6 +4,7 @@ onlyBuiltDependencies:
   - prisma
 
 ignoredBuiltDependencies:
+  - esbuild
   - sharp
   - unrs-resolver
 
