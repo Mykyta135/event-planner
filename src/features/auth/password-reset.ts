@@ -42,10 +42,16 @@ export async function resetPasswordWithToken(input: { token: string; password: s
     const userId = await consumeAuthToken(input.token, 'RESET_PASSWORD', transaction);
     if (!userId) return false;
 
+    const now = new Date();
     await transaction.user.update({
       where: { id: userId },
-      data: { passwordHash: await hash(input.password), passwordChangedAt: new Date() },
+      data: { passwordHash: await hash(input.password), passwordChangedAt: now },
       select: { id: true },
+    });
+    // The link reached the inbox, which proves the address as well as a verification link would.
+    await transaction.user.updateMany({
+      where: { id: userId, emailVerifiedAt: null },
+      data: { emailVerifiedAt: now },
     });
     return true;
   });

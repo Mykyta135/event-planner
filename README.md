@@ -35,7 +35,8 @@ Plan your events on a calendar or as a list, filter them by importance and searc
   The answer is the same whether or not the account exists, and requests are limited to 3 per email
   and IP and 5 per IP an hour. A reset signs the account out on every device.
 - Email verification (when email is configured): registration sends a single-use link valid for 24
-  hours. Unverified users can use the app; a banner offers to resend the link, 3 times an hour.
+  hours, and a password reset verifies the address too. Unverified users can use the app; a banner
+  offers to resend the link, 3 times an hour.
 
 ## Stack
 
