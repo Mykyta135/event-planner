@@ -1,6 +1,7 @@
 import type { Session } from 'next-auth';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { createEvent, deleteEvent, rescheduleEvent, updateEvent } from '@/features/events/actions';
+import { MAX_EVENTS_PER_USER } from '@/features/events/schemas';
 import { db } from '@/server/db';
 import { createTestUser, sessionFor } from '../../../tests/fixtures';
 
@@ -48,6 +49,17 @@ describe('createEvent', () => {
 
     expect(await createEvent(input)).toMatchObject({ error: { data: { code: 'UNAUTHORIZED' } } });
     expect(await db.event.count()).toBe(0);
+  });
+
+  it('returns FORBIDDEN once the user has the maximum number of events', async () => {
+    const events = Array.from({ length: MAX_EVENTS_PER_USER }, () => ({ ...input, userId: ann }));
+    await db.event.createMany({ data: events });
+
+    expect(await createEvent(input)).toMatchObject({ error: { data: { code: 'FORBIDDEN' } } });
+    expect(await db.event.count()).toBe(MAX_EVENTS_PER_USER);
+
+    auth.mockResolvedValue(sessionFor(bob));
+    expect(await createEvent(input)).toHaveProperty('result');
   });
 
   it('stores an end time and an all-day event', async () => {

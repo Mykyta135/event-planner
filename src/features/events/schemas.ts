@@ -3,6 +3,9 @@ import { Importance } from '@/generated/prisma/enums';
 
 export const SEARCH_QUERY_MAX_LENGTH = 100;
 
+/** Far above real use; it stops one account from filling the database. */
+export const MAX_EVENTS_PER_USER = 1000;
+
 const eventFieldsSchema = z.object({
   title: z.string().trim().min(1, 'Enter a title').max(120, 'Use at most 120 characters'),
   description: z.string().trim().max(2000, 'Use at most 2000 characters'),
