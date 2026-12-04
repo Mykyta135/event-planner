@@ -1,6 +1,6 @@
 import type { Session } from 'next-auth';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { createEvent, deleteEvent, updateEvent } from '@/features/events/actions';
+import { createEvent, deleteEvent, rescheduleEvent, updateEvent } from '@/features/events/actions';
 import { db } from '@/server/db';
 import { createTestUser, sessionFor } from '../../../tests/fixtures';
 
@@ -91,6 +91,37 @@ describe('updateEvent', () => {
 
     expect(response).toMatchObject({ error: { data: { code: 'NOT_FOUND' } } });
     expect(await db.event.findUniqueOrThrow({ where: { id } })).toMatchObject({ title: 'Dentist' });
+  });
+});
+
+describe('rescheduleEvent', () => {
+  const moved = {
+    startsAt: new Date('2026-12-11T14:00:00Z'),
+    endsAt: new Date('2026-12-11T15:30:00Z'),
+    isAllDay: false,
+  };
+
+  it("moves the user's own event and keeps its other fields", async () => {
+    const { id } = await db.event.create({ data: { ...input, userId: ann } });
+
+    const response = await rescheduleEvent({ id, ...moved });
+
+    expect(response).toMatchObject({ result: { data: { title: 'Dentist', ...moved } } });
+  });
+
+  it("returns NOT_FOUND for another user's event and leaves it in place", async () => {
+    const { id } = await db.event.create({ data: { ...input, userId: bob } });
+
+    expect(await rescheduleEvent({ id, ...moved })).toMatchObject({ error: { data: { code: 'NOT_FOUND' } } });
+    expect(await db.event.findUniqueOrThrow({ where: { id } })).toMatchObject({ startsAt: input.startsAt });
+  });
+
+  it('returns BAD_REQUEST for an end before the start', async () => {
+    const { id } = await db.event.create({ data: { ...input, userId: ann } });
+
+    const response = await rescheduleEvent({ id, ...moved, endsAt: new Date('2026-12-11T13:00:00Z') });
+
+    expect(response).toMatchObject({ error: { data: { code: 'BAD_REQUEST' } } });
   });
 });
 

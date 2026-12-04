@@ -4,7 +4,12 @@ import '@fullcalendar/react/skeleton.css';
 import '@fullcalendar/react/themes/breezy/theme.css';
 // The palette supplies the neutral shades; primary, text and borders are pointed at MUI tokens below.
 import '@fullcalendar/react/themes/breezy/palettes/indigo.css';
-import FullCalendar, { type EventInput, useCalendarController } from '@fullcalendar/react';
+import FullCalendar, {
+  type EventDropInfo,
+  type EventInput,
+  type EventResizeDoneInfo,
+  useCalendarController,
+} from '@fullcalendar/react';
 import dayGridPlugin from '@fullcalendar/react/daygrid';
 import interactionPlugin from '@fullcalendar/react/interaction';
 import breezyThemePlugin from '@fullcalendar/react/themes/breezy';
@@ -12,20 +17,23 @@ import timeGridPlugin from '@fullcalendar/react/timegrid';
 import AddIcon from '@mui/icons-material/Add';
 import ChevronLeftIcon from '@mui/icons-material/ChevronLeft';
 import ChevronRightIcon from '@mui/icons-material/ChevronRight';
+import Alert from '@mui/material/Alert';
 import Box from '@mui/material/Box';
 import Button from '@mui/material/Button';
 import IconButton from '@mui/material/IconButton';
 import LinearProgress from '@mui/material/LinearProgress';
 import Paper from '@mui/material/Paper';
+import Snackbar from '@mui/material/Snackbar';
 import Stack from '@mui/material/Stack';
 import { useTheme } from '@mui/material/styles';
 import ToggleButton from '@mui/material/ToggleButton';
 import ToggleButtonGroup from '@mui/material/ToggleButtonGroup';
 import Typography from '@mui/material/Typography';
 import useMediaQuery from '@mui/material/useMediaQuery';
-import { format, isSameMonth, isSameYear, setHours, subDays } from 'date-fns';
+import { addDays, format, isSameMonth, isSameYear, setHours, startOfDay, subDays } from 'date-fns';
 import { useQueryStates } from 'nuqs';
 import { useMemo, useState, useTransition } from 'react';
+import { rescheduleEvent } from '@/features/events/actions';
 import { CALENDAR_VIEWS, type CalendarView } from '@/features/events/calendar-period';
 import { EmptyPeriodNotice } from '@/features/events/components/empty-period-notice';
 import { EventFilters } from '@/features/events/components/event-filters';
@@ -94,6 +102,7 @@ const DEFAULT_START_HOUR = 9;
 const DAY_CELL_CLASS = 'calendar-day';
 const EVENT_CLASS = 'calendar-event';
 const TIME_GRID_EVENT_CLASS = 'calendar-timed-event';
+const UNREACHABLE_MESSAGE = "Couldn't save the move. Check your connection and try again.";
 const TIME_FORMAT = { hour: '2-digit', minute: '2-digit', hour12: false } as const;
 
 export function EventCalendar({ events, view, firstDay }: EventCalendarProps) {
@@ -101,6 +110,7 @@ export function EventCalendar({ events, view, firstDay }: EventCalendarProps) {
   // A phone-width day cell fits about eight characters; the title matters more than the time.
   const isCompact = useMediaQuery(useTheme().breakpoints.down('sm'));
   const [dialog, setDialog] = useState<EventFormTarget | null>(null);
+  const [rescheduleError, setRescheduleError] = useState<string | null>(null);
   const [isLoading, startLoading] = useTransition();
   // Replace, not push: the back button would change the URL but not the calendar.
   const [, setPeriod] = useQueryStates(
@@ -113,6 +123,28 @@ export function EventCalendar({ events, view, firstDay }: EventCalendarProps) {
     history: 'replace',
     startTransition: startLoading,
   });
+
+  // FullCalendar has already moved the event; the server either keeps it there or it goes back.
+  const reschedule = ({ event: moved, revert }: EventDropInfo | EventResizeDoneInfo) => {
+    const { id, start, end, allDay } = moved;
+    if (!start) return revert();
+    startLoading(async () => {
+      const response = await rescheduleEvent({
+        id,
+        startsAt: start,
+        // A timed event dropped on a day becomes that whole day.
+        endsAt: end ?? (allDay ? addDays(startOfDay(start), 1) : null),
+        isAllDay: allDay,
+      }).catch(() => null);
+      // A failed request rejects; left alone it would reach the error page and hide the calendar.
+      const message =
+        response === null ? UNREACHABLE_MESSAGE : 'error' in response ? response.error.message : null;
+      if (message) {
+        revert();
+        setRescheduleError(message);
+      }
+    });
+  };
 
   const eventsById = useMemo(() => new Map(events.map((event) => [event.id, event])), [events]);
   const calendarEvents = useMemo(
@@ -311,6 +343,10 @@ export function EventCalendar({ events, view, firstDay }: EventCalendarProps) {
               }
             }}
             // A day cell has no time, so it starts at a default hour; a time slot has its own.
+            // Drag to move, drag an edge to resize. The dialog stays the keyboard way to do both.
+            editable
+            eventDrop={reschedule}
+            eventResize={reschedule}
             dateClick={({ date, allDay }) =>
               setDialog({ startsAt: allDay ? setHours(date, DEFAULT_START_HOUR) : date })
             }
@@ -325,6 +361,17 @@ export function EventCalendar({ events, view, firstDay }: EventCalendarProps) {
       </Paper>
 
       {dialog && <EventFormDialog {...dialog} onClose={() => setDialog(null)} />}
+
+      <Snackbar
+        open={rescheduleError !== null}
+        autoHideDuration={6000}
+        onClose={() => setRescheduleError(null)}
+        anchorOrigin={{ vertical: 'bottom', horizontal: 'center' }}
+      >
+        <Alert severity="error" variant="filled" onClose={() => setRescheduleError(null)}>
+          {rescheduleError}
+        </Alert>
+      </Snackbar>
     </Stack>
   );
 }
