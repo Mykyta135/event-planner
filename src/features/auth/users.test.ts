@@ -1,5 +1,10 @@
 import { describe, expect, it } from 'vitest';
-import { createUser, findUserByCredentials, upsertGoogleUser } from '@/features/auth/users';
+import {
+  createUser,
+  findUserByCredentials,
+  hasPasswordAccount,
+  upsertGoogleUser,
+} from '@/features/auth/users';
 import { db } from '@/server/db';
 
 const ann = { name: 'Ann', email: 'ann@example.com', password: 'correct horse' };
@@ -40,13 +45,28 @@ describe('findUserByCredentials', () => {
 });
 
 describe('upsertGoogleUser', () => {
-  it('signs a Google user into the existing account with the same email', async () => {
-    const created = await createUser(ann);
+  it('signs a returning Google user into their account', async () => {
+    const created = await upsertGoogleUser({ name: 'Ann', email: ann.email, image: null });
 
     const user = await upsertGoogleUser({ name: 'Ann G.', email: ann.email, image: null });
 
     expect(user.id).toBe(created.id);
     expect(user.name).toBe('Ann');
     expect(await db.user.count()).toBe(1);
+  });
+});
+
+describe('hasPasswordAccount', () => {
+  it('is true for an account registered with a password', async () => {
+    await createUser(ann);
+
+    expect(await hasPasswordAccount(ann.email)).toBe(true);
+  });
+
+  it('is false for a Google account and for an unknown email', async () => {
+    await upsertGoogleUser({ name: 'Ann', email: ann.email, image: null });
+
+    expect(await hasPasswordAccount(ann.email)).toBe(false);
+    expect(await hasPasswordAccount('nobody@example.com')).toBe(false);
   });
 });

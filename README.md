@@ -90,7 +90,8 @@ tests/          shared test setup; tests sit next to the code they cover
 - **One schema per input.** The same zod schema validates the form in the browser and the action on the
   server.
 - **No auth database adapter.** Sessions are JWTs; a Google user is created or matched by verified email
-  at sign-in.
+  at sign-in. Google never signs in to an account that has a password: registration doesn't verify
+  emails, so someone could register another person's address first and wait for them to arrive.
 - **Times are stored in UTC** and shown in the browser's time zone.
 
 ## Deployment

@@ -6,7 +6,7 @@ import Typography from '@mui/material/Typography';
 import type { Metadata } from 'next';
 import { GoogleSignInButton } from '@/features/auth/components/google-sign-in-button';
 import { LoginForm } from '@/features/auth/components/login-form';
-import { isGoogleEnabled } from '@/server/auth';
+import { isGoogleEnabled, PASSWORD_ACCOUNT_ERROR } from '@/server/auth';
 
 export const metadata: Metadata = { title: 'Sign in' };
 
@@ -27,7 +27,13 @@ export default async function LoginPage({ searchParams }: PageProps<'/login'>) {
       </div>
 
       {/* Auth.js sends failed OAuth sign-ins (e.g. an unverified Google email) here with ?error. */}
-      {error && <Alert severity="error">Google sign-in didn&apos;t go through. Try again.</Alert>}
+      {error && (
+        <Alert severity="error">
+          {error === PASSWORD_ACCOUNT_ERROR
+            ? 'This email has an account with a password. Sign in with your password below.'
+            : 'Google sign-in didn’t go through. Try again.'}
+        </Alert>
+      )}
 
       {isGoogleEnabled && (
         <>
