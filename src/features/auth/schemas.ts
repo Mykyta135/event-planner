@@ -35,5 +35,9 @@ export const registerInputSchema = registerSchema.extend({ callbackPath });
 
 export const googleLoginInputSchema = z.object({ callbackPath });
 
+// The typed email is the confirmation; the server checks it too, not only the dialog.
+export const deleteAccountSchema = z.object({ email });
+
 export type LoginValues = z.input<typeof loginSchema>;
 export type RegisterValues = z.input<typeof registerSchema>;
+export type DeleteAccountValues = z.input<typeof deleteAccountSchema>;

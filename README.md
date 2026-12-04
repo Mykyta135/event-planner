@@ -21,6 +21,8 @@ Plan your events on a calendar or as a list, filter them by importance and searc
   goes back.
 - Importance filter and keyword search over title and description, kept in the URL.
 - Sign-in with email and password or with Google; every user sees only their own events.
+- Account deletion from the account menu, confirmed by typing the account's email; it removes the
+  user's events too.
 
 ## Stack
 
@@ -101,4 +103,5 @@ Vercel with Neon Postgres. The `vercel-build` script applies migrations before b
 - Multi-day all-day events: the form makes an all-day event one day long.
 - Email verification and password reset.
 - Sign-in rate limiting: on serverless it needs a shared store.
-- Account deletion.
+- Revoking sessions: after an account is deleted, a session on another device stays valid until it
+  expires, but it sees no events and cannot create any.
