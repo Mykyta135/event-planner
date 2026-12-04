@@ -14,16 +14,18 @@ enum Importance {
 }
 
 model User {
-  id           String      @id @default(uuid()) @db.Uuid
+  id                String      @id @default(uuid()) @db.Uuid
   /// Stored trimmed and lower-cased, so the unique index also catches case variants.
-  email        String      @unique @db.VarChar(254)
-  name         String      @db.VarChar(100)
+  email             String      @unique @db.VarChar(254)
+  name              String      @db.VarChar(100)
   /// Null for accounts created through Google: they can't sign in with a password.
-  passwordHash String?     @map("password_hash")
-  image        String?     @db.VarChar(2048)
-  createdAt    DateTime    @default(now()) @map("created_at") @db.Timestamptz
-  events       Event[]
-  authTokens   AuthToken[]
+  passwordHash      String?     @map("password_hash")
+  /// Set by a password reset; session JWTs issued before it are refused.
+  passwordChangedAt DateTime?   @map("password_changed_at") @db.Timestamptz
+  image             String?     @db.VarChar(2048)
+  createdAt         DateTime    @default(now()) @map("created_at") @db.Timestamptz
+  events            Event[]
+  authTokens        AuthToken[]
 
   @@map("users")
 }

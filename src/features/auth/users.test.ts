@@ -4,8 +4,8 @@ import {
   deleteUser,
   findUserByCredentials,
   hasPasswordAccount,
+  isSessionValid,
   upsertGoogleUser,
-  userExists,
 } from '@/features/auth/users';
 import { db } from '@/server/db';
 
@@ -58,13 +58,23 @@ describe('upsertGoogleUser', () => {
   });
 });
 
-describe('userExists', () => {
+describe('isSessionValid', () => {
+  const issuedAt = Math.floor(Date.now() / 1000);
+
   it('is true for an account and false once it is deleted', async () => {
     const { id, email } = await createUser(ann);
 
-    expect(await userExists(id)).toBe(true);
+    expect(await isSessionValid(id, issuedAt)).toBe(true);
     await deleteUser({ id, email });
-    expect(await userExists(id)).toBe(false);
+    expect(await isSessionValid(id, issuedAt)).toBe(false);
+  });
+
+  it('is false for a token issued before the password changed, but not for one being issued now', async () => {
+    const { id } = await createUser(ann);
+    await db.user.update({ where: { id }, data: { passwordChangedAt: new Date((issuedAt + 60) * 1000) } });
+
+    expect(await isSessionValid(id, issuedAt)).toBe(false);
+    expect(await isSessionValid(id, undefined)).toBe(true);
   });
 });
 

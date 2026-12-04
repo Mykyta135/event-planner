@@ -26,6 +26,9 @@ Plan your events on a calendar or as a list, filter them by importance and searc
   on the email alone, so nobody can lock another user out.
 - Account deletion from the account menu, confirmed by typing the account's email; it removes the
   user's events too.
+- Password reset by email (when email is configured): a single-use link that works for 30 minutes.
+  The answer is the same whether or not the account exists, and requests are limited to 3 per email
+  and IP and 5 per IP an hour. A reset signs the account out on every device.
 
 ## Stack
 
@@ -97,7 +100,8 @@ tests/          shared test setup; tests sit next to the code they cover
 - **One schema per input.** The same zod schema validates the form in the browser and the action on the
   server.
 - **No auth database adapter.** Sessions are JWTs that last a week. Each request checks that the
-  account still exists, so deleting it signs it out on every device. A Google user is created or matched by verified email
+  account still exists and that its password wasn't reset after the token was issued, so deleting
+  the account or resetting its password signs it out on every device. A Google user is created or matched by verified email
   at sign-in. Google never signs in to an account that has a password: registration doesn't verify
   emails, so someone could register another person's address first and wait for them to arrive.
 - **Times are stored in UTC** and shown in the browser's time zone.
@@ -114,4 +118,5 @@ Vercel with Neon Postgres. The `vercel-build` script applies migrations before b
 
 - Recurring events, reminders, sharing.
 - Multi-day all-day events: the form makes an all-day event one day long.
-- Email verification and password reset.
+- Email verification.
+- Changing the password while signed in: only the reset by email sets a new one.

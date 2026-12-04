@@ -7,6 +7,7 @@ import type { Metadata } from 'next';
 import { GoogleSignInButton } from '@/features/auth/components/google-sign-in-button';
 import { LoginForm } from '@/features/auth/components/login-form';
 import { isGoogleEnabled, PASSWORD_ACCOUNT_ERROR } from '@/server/auth';
+import { isEmailEnabled } from '@/server/email';
 
 export const metadata: Metadata = { title: 'Sign in' };
 
@@ -43,6 +44,12 @@ export default async function LoginPage({ searchParams }: PageProps<'/login'>) {
       )}
 
       <LoginForm callbackPath={callbackPath} />
+
+      {isEmailEnabled && (
+        <Link href="/forgot-password" variant="body2" sx={{ alignSelf: 'center' }}>
+          Forgot your password?
+        </Link>
+      )}
 
       <Typography variant="body2" color="text.secondary" sx={{ textAlign: 'center' }}>
         No account yet? <Link href={registerHref}>Create one</Link>
