@@ -9,15 +9,19 @@ export const metadata: Metadata = { title: 'Privacy policy' };
 const SECTIONS = [
   {
     title: 'What is stored',
-    text: 'Your name and email address, a hash of your password if you set one, the address of your profile picture if you sign in with Google, and the events you create. Failed sign-ins and registrations are counted for a day under a one-way hash of the email and IP address, to slow down password guessing.',
+    text: 'Your name and email address, a hash of your password if you set one, whether and when you verified your email, the address of your profile picture if you sign in with Google, and the events you create with their repeat rules and reminder choices. Links we email you are stored only as a one-way hash until they are used or expire. Sign-ins, registrations, password-reset requests, verification emails and shares are counted for a day under a one-way hash of the email, IP address or account, to slow down abuse.',
+  },
+  {
+    title: 'Sharing',
+    text: 'When you share an event, the email address you enter is stored with that event, whether or not it belongs to an account, so that its owner can see the event once they verify that address. No email is sent to them. They see your name, the event and its times. You can revoke a share at any time; deleting the event deletes its shares. If someone shares an event with your address, that address stays on their event until they revoke it or you remove the event from your calendar.',
   },
   {
     title: 'How it is used',
-    text: 'Only to sign you in and show you your events. Nothing is sold or shared for advertising, and there is no analytics or tracking. A session cookie keeps you signed in.',
+    text: 'To sign you in, show you your events and the events shared with you, and send the emails you ask for: password reset links, email verification links and event reminders. Nothing is sold or shared for advertising, and there is no analytics or tracking. A session cookie keeps you signed in.',
   },
   {
     title: 'Where it is kept',
-    text: 'The app is hosted on Vercel and the database on Neon, in Frankfurt.',
+    text: 'The app is hosted on Vercel and the database on Neon, in Frankfurt. Emails are sent through Resend, which receives your address and the text of the email.',
   },
 ];
 
@@ -41,8 +45,10 @@ export default function PrivacyPage() {
             Deleting your data
           </Typography>
           <Typography color="text.secondary">
-            Choose &ldquo;Delete account&rdquo; in the account menu. Your account and all your events are
-            removed from the database at once, and you are signed out.
+            Choose &ldquo;Delete account&rdquo; in the account menu. Your account, your events with their
+            series and shares, and your pending email links are removed from the database at once, and you are
+            signed out on every device. Shares other people made to your address belong to their events and
+            stay until they revoke them.
           </Typography>
         </div>
         <Typography variant="body2">
