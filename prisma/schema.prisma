@@ -1,0 +1,45 @@
+generator client {
+  provider = "prisma-client"
+  output   = "../src/generated/prisma"
+}
+
+datasource db {
+  provider = "postgresql"
+}
+
+enum Importance {
+  NORMAL
+  IMPORTANT
+  CRITICAL
+}
+
+model User {
+  id           String   @id @default(uuid()) @db.Uuid
+  /// Stored trimmed and lower-cased, so the unique index also catches case variants.
+  email        String   @unique @db.VarChar(254)
+  name         String   @db.VarChar(100)
+  /// Null for accounts created through Google: they can't sign in with a password.
+  passwordHash String?  @map("password_hash")
+  image        String?  @db.VarChar(2048)
+  createdAt    DateTime @default(now()) @map("created_at") @db.Timestamptz
+  events       Event[]
+
+  @@map("users")
+}
+
+model Event {
+  id          String     @id @default(uuid()) @db.Uuid
+  userId      String     @map("user_id") @db.Uuid
+  title       String     @db.VarChar(120)
+  description String?    @db.VarChar(2000)
+  /// One moment in UTC; the browser shows it in the user's time zone.
+  startsAt    DateTime   @map("starts_at") @db.Timestamptz
+  importance  Importance @default(NORMAL)
+  createdAt   DateTime   @default(now()) @map("created_at") @db.Timestamptz
+  updatedAt   DateTime   @updatedAt @map("updated_at") @db.Timestamptz
+  user        User       @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  // Every read is "this user's events in a date range" or "this user's events, by date".
+  @@index([userId, startsAt])
+  @@map("events")
+}
