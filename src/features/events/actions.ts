@@ -21,6 +21,7 @@ function rethrowAsNotFound(error: unknown): never {
 
 function refreshEventViews() {
   revalidatePath('/calendar');
+  revalidatePath('/events');
 }
 
 export const createEvent = createAction(

@@ -1,0 +1,218 @@
+'use client';
+
+import AddIcon from '@mui/icons-material/Add';
+import EventAvailableIcon from '@mui/icons-material/EventAvailable';
+import SearchOffIcon from '@mui/icons-material/SearchOff';
+import Box from '@mui/material/Box';
+import Button from '@mui/material/Button';
+import LinearProgress from '@mui/material/LinearProgress';
+import List from '@mui/material/List';
+import ListItemButton from '@mui/material/ListItemButton';
+import ListItemText from '@mui/material/ListItemText';
+import Pagination from '@mui/material/Pagination';
+import Paper from '@mui/material/Paper';
+import Skeleton from '@mui/material/Skeleton';
+import Stack from '@mui/material/Stack';
+import ToggleButton from '@mui/material/ToggleButton';
+import ToggleButtonGroup from '@mui/material/ToggleButtonGroup';
+import Typography from '@mui/material/Typography';
+import { format, isSameDay, isThisYear, isToday, isTomorrow, isYesterday, startOfDay } from 'date-fns';
+import { useQueryStates } from 'nuqs';
+import { useMemo, useState, useTransition } from 'react';
+import { EventFilters } from '@/features/events/components/event-filters';
+import {
+  EventFormDialog,
+  type EventFormTarget,
+  nextFullHour,
+} from '@/features/events/components/event-form-dialog';
+import { ImportanceChip } from '@/features/events/components/importance-chip';
+import type { EventItem, EventsPage } from '@/features/events/queries';
+import { EVENT_PERIODS, type EventPeriod, listSearchParams } from '@/features/events/search-params';
+import { useIsBrowser } from '@/lib/use-is-browser';
+
+type EventListProps = EventsPage & { period: EventPeriod };
+
+type DayGroup = { day: Date; events: EventItem[] };
+
+const PERIOD_LABELS: Record<EventPeriod, string> = { upcoming: 'Upcoming', past: 'Past' };
+
+/** Events arrive sorted, so a day's events are always next to each other. */
+function groupByDay(events: EventItem[]): DayGroup[] {
+  const groups: DayGroup[] = [];
+  for (const event of events) {
+    const current = groups.at(-1);
+    if (current && isSameDay(current.day, event.startsAt)) current.events.push(event);
+    else groups.push({ day: startOfDay(event.startsAt), events: [event] });
+  }
+  return groups;
+}
+
+function dayName(day: Date): string {
+  if (isToday(day)) return 'Today';
+  if (isTomorrow(day)) return 'Tomorrow';
+  if (isYesterday(day)) return 'Yesterday';
+  return format(day, 'EEEE');
+}
+
+export function EventList({ events, page, pageCount, period }: EventListProps) {
+  const [dialog, setDialog] = useState<EventFormTarget | null>(null);
+  const [isLoading, startLoading] = useTransition();
+  const [{ q, importance }, setListState] = useQueryStates(listSearchParams, {
+    shallow: false,
+    startTransition: startLoading,
+  });
+  // Days are grouped and times shown in the browser's time zone, which the server can't know.
+  const isBrowser = useIsBrowser();
+  const groups = useMemo(() => groupByDay(events), [events]);
+  const hasFilters = q !== '' || importance.length > 0;
+
+  const newEvent = () => setDialog({ startsAt: nextFullHour() });
+
+  return (
+    <Stack spacing={2}>
+      <Stack direction="row" sx={{ alignItems: 'center', flexWrap: 'wrap', gap: 1 }}>
+        <Typography variant="h5" component="h1" sx={{ flexGrow: 1 }}>
+          Events
+        </Typography>
+        <ToggleButtonGroup
+          exclusive
+          size="small"
+          aria-label="Period"
+          value={period}
+          // Clicking the selected period again would clear it; one is always shown.
+          onChange={(_, value: EventPeriod | null) => {
+            if (value) void setListState({ period: value, page: null });
+          }}
+        >
+          {EVENT_PERIODS.map((value) => (
+            <ToggleButton key={value} value={value} sx={{ px: 1.5 }}>
+              {PERIOD_LABELS[value]}
+            </ToggleButton>
+          ))}
+        </ToggleButtonGroup>
+        <Button variant="contained" startIcon={<AddIcon />} onClick={newEvent}>
+          New event
+        </Button>
+      </Stack>
+
+      <EventFilters startTransition={startLoading} />
+
+      <Box sx={{ position: 'relative' }}>
+        {isLoading && (
+          <LinearProgress sx={{ position: 'absolute', inset: '0 0 auto', zIndex: 1, borderRadius: 1 }} />
+        )}
+        {!isBrowser ? (
+          <Stack spacing={3}>
+            {[0, 1].map((index) => (
+              <Skeleton key={index} variant="rounded" height={140} />
+            ))}
+          </Stack>
+        ) : events.length === 0 ? (
+          <EmptyState
+            hasFilters={hasFilters}
+            period={period}
+            onClearFilters={() => void setListState({ q: null, importance: null, page: null })}
+            onCreate={newEvent}
+          />
+        ) : (
+          <Stack spacing={3}>
+            {groups.map(({ day, events: dayEvents }) => (
+              <Box component="section" key={day.toISOString()}>
+                <Typography variant="subtitle1" component="h2" sx={{ mb: 1, fontWeight: 600 }}>
+                  {dayName(day)}
+                  <Box component="span" sx={{ color: 'text.secondary', fontWeight: 400 }}>
+                    {' · '}
+                    {format(day, isThisYear(day) ? 'd MMMM' : 'd MMMM yyyy')}
+                  </Box>
+                </Typography>
+                <Paper variant="outlined">
+                  <List disablePadding>
+                    {dayEvents.map((event, index) => (
+                      <ListItemButton
+                        key={event.id}
+                        divider={index < dayEvents.length - 1}
+                        onClick={() => setDialog({ event })}
+                        sx={{ gap: 2, py: 1.5 }}
+                      >
+                        <Typography
+                          component="time"
+                          dateTime={event.startsAt.toISOString()}
+                          variant="body2"
+                          sx={{
+                            width: 44,
+                            flexShrink: 0,
+                            fontWeight: 600,
+                            fontVariantNumeric: 'tabular-nums',
+                          }}
+                        >
+                          {format(event.startsAt, 'HH:mm')}
+                        </Typography>
+                        <ListItemText
+                          primary={event.title}
+                          secondary={event.description}
+                          slotProps={{ primary: { noWrap: true }, secondary: { noWrap: true } }}
+                          sx={{ minWidth: 0, my: 0 }}
+                        />
+                        <ImportanceChip importance={event.importance} />
+                      </ListItemButton>
+                    ))}
+                  </List>
+                </Paper>
+              </Box>
+            ))}
+          </Stack>
+        )}
+      </Box>
+
+      {pageCount > 1 && (
+        <Pagination
+          count={pageCount}
+          page={page}
+          onChange={(_, value) => void setListState({ page: value }, { history: 'push', scroll: true })}
+          sx={{ alignSelf: 'center' }}
+        />
+      )}
+
+      {dialog && <EventFormDialog {...dialog} onClose={() => setDialog(null)} />}
+    </Stack>
+  );
+}
+
+type EmptyStateProps = {
+  hasFilters: boolean;
+  period: EventPeriod;
+  onClearFilters: () => void;
+  onCreate: () => void;
+};
+
+function EmptyState({ hasFilters, period, onClearFilters, onCreate }: EmptyStateProps) {
+  const Icon = hasFilters ? SearchOffIcon : EventAvailableIcon;
+  const [title, hint] = hasFilters
+    ? ['No events match', 'Try another keyword or importance level.']
+    : period === 'upcoming'
+      ? ['No upcoming events', 'Plan your next one and it will show up here.']
+      : ['No past events', 'Events move here once their start time has passed.'];
+
+  return (
+    <Paper variant="outlined" sx={{ py: 6, px: 3 }}>
+      <Stack spacing={1} sx={{ alignItems: 'center', textAlign: 'center' }}>
+        <Icon sx={{ fontSize: 40, color: 'text.disabled' }} />
+        <Typography variant="h6" component="p">
+          {title}
+        </Typography>
+        <Typography color="text.secondary">{hint}</Typography>
+        {hasFilters ? (
+          <Button variant="outlined" onClick={onClearFilters} sx={{ mt: 1 }}>
+            Clear filters
+          </Button>
+        ) : (
+          period === 'upcoming' && (
+            <Button variant="outlined" startIcon={<AddIcon />} onClick={onCreate} sx={{ mt: 1 }}>
+              New event
+            </Button>
+          )
+        )}
+      </Stack>
+    </Paper>
+  );
+}

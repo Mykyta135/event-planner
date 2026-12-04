@@ -29,9 +29,10 @@ export const theme = createTheme({
   },
   components: {
     MuiButton: { defaultProps: { disableElevation: true } },
-    // Client-side navigation for every MUI link. Set here because server components can't pass
-    // the NextLink function to MUI's client components as a `component` prop.
+    // Client-side navigation for every MUI link, and for buttons and tabs given an `href`. Set here
+    // because server components can't pass the NextLink function to MUI's client components as a prop.
     MuiLink: { defaultProps: { component: NextLink } },
+    MuiButtonBase: { defaultProps: { LinkComponent: NextLink } },
     MuiAppBar: {
       defaultProps: { elevation: 0, color: 'inherit' },
       styleOverrides: {
