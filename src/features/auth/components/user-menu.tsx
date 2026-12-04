@@ -1,6 +1,7 @@
 'use client';
 
 import LogoutIcon from '@mui/icons-material/Logout';
+import PersonRemoveIcon from '@mui/icons-material/PersonRemove';
 import Avatar from '@mui/material/Avatar';
 import Divider from '@mui/material/Divider';
 import IconButton from '@mui/material/IconButton';
@@ -10,6 +11,7 @@ import MenuItem from '@mui/material/MenuItem';
 import Typography from '@mui/material/Typography';
 import { useState, useTransition } from 'react';
 import { logout } from '@/features/auth/actions';
+import { DeleteAccountDialog } from '@/features/auth/components/delete-account-dialog';
 
 type UserMenuProps = {
   user: { name: string; email: string; image: string | null };
@@ -18,6 +20,7 @@ type UserMenuProps = {
 export function UserMenu({ user }: UserMenuProps) {
   const [anchor, setAnchor] = useState<HTMLElement | null>(null);
   const [isSigningOut, startSignOut] = useTransition();
+  const [isDeleteDialogOpen, setIsDeleteDialogOpen] = useState(false);
 
   return (
     <>
@@ -62,7 +65,22 @@ export function UserMenu({ user }: UserMenuProps) {
           </ListItemIcon>
           Sign out
         </MenuItem>
+        <MenuItem
+          onClick={() => {
+            setAnchor(null);
+            setIsDeleteDialogOpen(true);
+          }}
+          sx={{ color: 'error.main' }}
+        >
+          <ListItemIcon sx={{ color: 'inherit' }}>
+            <PersonRemoveIcon fontSize="small" />
+          </ListItemIcon>
+          Delete account
+        </MenuItem>
       </Menu>
+      {isDeleteDialogOpen && (
+        <DeleteAccountDialog email={user.email} onCancel={() => setIsDeleteDialogOpen(false)} />
+      )}
     </>
   );
 }

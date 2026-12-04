@@ -1,18 +1,20 @@
-import { CredentialsSignin } from 'next-auth';
+import { CredentialsSignin, type Session } from 'next-auth';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { login, register } from '@/features/auth/actions';
+import { deleteAccount, login, register } from '@/features/auth/actions';
 import { db } from '@/server/db';
+import { createTestUser, sessionFor } from '../../../tests/fixtures';
 
-const { signIn } = vi.hoisted(() => ({ signIn: vi.fn() }));
-vi.mock('@/server/auth', () => ({
-  auth: vi.fn().mockResolvedValue(null),
-  signIn,
+const { auth, signIn, signOut } = vi.hoisted(() => ({
+  auth: vi.fn<() => Promise<Session | null>>(),
+  signIn: vi.fn(),
   signOut: vi.fn(),
-  isGoogleEnabled: false,
 }));
+vi.mock('@/server/auth', () => ({ auth, signIn, signOut, isGoogleEnabled: false }));
 
 beforeEach(() => {
+  auth.mockResolvedValue(null);
   signIn.mockReset();
+  signOut.mockReset();
 });
 
 const ann = { name: 'Ann', email: 'ann@example.com', password: 'correct horse' };
@@ -75,5 +77,52 @@ describe('login', () => {
       'credentials',
       expect.objectContaining({ redirectTo: '/events?q=gym' }),
     );
+  });
+});
+
+describe('deleteAccount', () => {
+  const event = { title: 'Dentist', startsAt: new Date('2026-12-10T09:30:00Z') };
+  let annId: string;
+  let bobId: string;
+
+  beforeEach(async () => {
+    annId = await createTestUser('Ann');
+    bobId = await createTestUser('Bob');
+    await db.event.createMany({
+      data: [
+        { ...event, userId: annId },
+        { ...event, userId: bobId },
+      ],
+    });
+    auth.mockResolvedValue(sessionFor(annId));
+  });
+
+  it("removes the user and their events, keeps other users' data and signs out", async () => {
+    const response = await deleteAccount({ email: ' ANN@example.com ' });
+
+    expect(response).toEqual({ result: { data: undefined } });
+    expect(await db.user.findMany({ select: { id: true } })).toEqual([{ id: bobId }]);
+    expect(await db.event.findMany({ select: { userId: true } })).toEqual([{ userId: bobId }]);
+    expect(signOut).toHaveBeenCalledWith({ redirectTo: '/login' });
+  });
+
+  it("returns BAD_REQUEST and deletes nothing when the email isn't the user's own", async () => {
+    const response = await deleteAccount({ email: 'bob@example.com' });
+
+    expect(response).toMatchObject({
+      error: { message: "The email doesn't match your account", data: { code: 'BAD_REQUEST' } },
+    });
+    expect(await db.user.count()).toBe(2);
+    expect(await db.event.count()).toBe(2);
+    expect(signOut).not.toHaveBeenCalled();
+  });
+
+  it('returns UNAUTHORIZED without a session and deletes nothing', async () => {
+    auth.mockResolvedValue(null);
+
+    const response = await deleteAccount({ email: 'ann@example.com' });
+
+    expect(response).toMatchObject({ error: { data: { code: 'UNAUTHORIZED' } } });
+    expect(await db.user.count()).toBe(2);
   });
 });

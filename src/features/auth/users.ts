@@ -42,6 +42,15 @@ export async function createUser(input: {
 }
 
 /**
+ * Deletes the account only if the email is its own, in one statement; the foreign key cascades
+ * to its events. Returns false when nothing matched.
+ */
+export async function deleteUser(user: { id: string; email: string }): Promise<boolean> {
+  const { count } = await db.user.deleteMany({ where: { id: user.id, email: user.email } });
+  return count === 1;
+}
+
+/**
  * Called only for emails Google has verified, so an existing password account with the same
  * email is the same person and signs in to it.
  */

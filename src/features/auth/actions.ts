@@ -2,11 +2,16 @@
 
 import { TRPCError } from '@trpc/server';
 import { CredentialsSignin } from 'next-auth';
-import { googleLoginInputSchema, loginInputSchema, registerInputSchema } from '@/features/auth/schemas';
-import { createUser } from '@/features/auth/users';
+import {
+  deleteAccountSchema,
+  googleLoginInputSchema,
+  loginInputSchema,
+  registerInputSchema,
+} from '@/features/auth/schemas';
+import { createUser, deleteUser } from '@/features/auth/users';
 import { signIn, signOut } from '@/server/auth';
 import { isUniqueViolation } from '@/server/prisma-errors';
-import { createAction, publicProcedure } from '@/server/trpc';
+import { createAction, protectedProcedure, publicProcedure } from '@/server/trpc';
 
 const HOME_PATH = '/calendar';
 
@@ -60,6 +65,16 @@ export const loginWithGoogle = createAction(
 // Public on purpose: signing out with an expired session should still land on /login.
 export const logout = createAction(
   publicProcedure.mutation(async () => {
+    await signOut({ redirectTo: '/login' });
+  }),
+);
+
+export const deleteAccount = createAction(
+  protectedProcedure.input(deleteAccountSchema).mutation(async ({ ctx, input }) => {
+    const isDeleted = await deleteUser({ id: ctx.userId, email: input.email });
+    if (!isDeleted) {
+      throw new TRPCError({ code: 'BAD_REQUEST', message: "The email doesn't match your account" });
+    }
     await signOut({ redirectTo: '/login' });
   }),
 );

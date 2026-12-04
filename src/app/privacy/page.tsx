@@ -41,9 +41,8 @@ export default function PrivacyPage() {
             Deleting your data
           </Typography>
           <Typography color="text.secondary">
-            This is a demo project. To have your account and events removed,{' '}
-            <Link href="https://github.com/Mykyta135/event-planner/issues">open an issue</Link> without
-            including personal details, and you will be contacted about it.
+            Choose &ldquo;Delete account&rdquo; in the account menu. Your account and all your events are
+            removed from the database at once, and you are signed out.
           </Typography>
         </div>
         <Typography variant="body2">
