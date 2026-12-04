@@ -72,12 +72,5 @@ export const { handlers, auth, signIn, signOut } = NextAuth({
       if (token.sub) session.user.id = token.sub;
       return session;
     },
-    // Used only by the proxy, as an optimistic check: every procedure verifies the session again.
-    authorized({ request, auth: session }) {
-      if (session?.user) return true;
-      const loginUrl = new URL('/login', request.nextUrl);
-      loginUrl.searchParams.set('next', `${request.nextUrl.pathname}${request.nextUrl.search}`);
-      return Response.redirect(loginUrl);
-    },
   },
 });

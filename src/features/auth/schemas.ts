@@ -1,4 +1,4 @@
-import { z } from 'zod';
+import { z } from '@/lib/zod';
 
 // Trimmed and lower-cased before the check, so "Ann@Mail.com " and "ann@mail.com" are one account.
 const email = z
