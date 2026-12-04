@@ -51,8 +51,17 @@ export async function deleteUser(user: { id: string; email: string }): Promise<b
 }
 
 /**
- * Called only for emails Google has verified, so an existing password account with the same
- * email is the same person and signs in to it.
+ * True when the email belongs to an account with a password. Registration doesn't verify
+ * emails, so such an account may have been created by someone else: Google must not sign in to it.
+ */
+export async function hasPasswordAccount(email: string): Promise<boolean> {
+  const user = await db.user.findUnique({ where: { email }, select: { passwordHash: true } });
+  return Boolean(user?.passwordHash);
+}
+
+/**
+ * Called only for emails Google has verified and that have no password account, so an existing
+ * account with the email is this person's earlier Google sign-in.
  */
 export async function upsertGoogleUser(profile: {
   email: string;

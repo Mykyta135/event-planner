@@ -4,11 +4,14 @@ import Credentials from 'next-auth/providers/credentials';
 import Google from 'next-auth/providers/google';
 import { loginSchema } from '@/features/auth/schemas';
 import { verifyCredentialsWithLimit } from '@/features/auth/sign-in-limits';
-import { upsertGoogleUser } from '@/features/auth/users';
+import { hasPasswordAccount, upsertGoogleUser } from '@/features/auth/users';
 import { env } from '@/server/env';
 import { clientIp } from '@/server/rate-limit';
 
 export const isGoogleEnabled = Boolean(env.AUTH_GOOGLE_ID && env.AUTH_GOOGLE_SECRET);
+
+/** The login page's `?error` when Google was refused for an email with a password account. */
+export const PASSWORD_ACCOUNT_ERROR = 'PasswordAccount';
 
 export const { handlers, auth, signIn, signOut } = NextAuth({
   secret: env.AUTH_SECRET,
@@ -36,10 +39,15 @@ export const { handlers, auth, signIn, signOut } = NextAuth({
       : []),
   ],
   callbacks: {
-    // An unverified Google email could belong to someone else's password account.
-    signIn({ account, profile }) {
+    // Google signs in only with a verified email and never to a password account: registration
+    // doesn't verify emails, so that account may be someone else's trap waiting for the owner.
+    async signIn({ account, profile }) {
       if (account?.provider !== 'google') return true;
-      return profile?.email_verified === true && Boolean(profile.email);
+      if (profile?.email_verified !== true || !profile.email) return false;
+      if (await hasPasswordAccount(profile.email.toLowerCase())) {
+        return `/login?error=${PASSWORD_ACCOUNT_ERROR}`;
+      }
+      return true;
     },
     // Runs with `account` only at sign-in. Credentials users already carry our id in `sub`;
     // Google users carry Google's id, so it is swapped for ours after the upsert.
