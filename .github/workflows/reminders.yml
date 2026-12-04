@@ -1,0 +1,30 @@
+name: Reminders
+
+# Vercel's Hobby plan runs cron jobs once a day at most; reminders need a run every 10 minutes.
+# GitHub may start a scheduled run a few minutes late, and runs it only on the default branch.
+on:
+  schedule:
+    - cron: '*/10 * * * *'
+  workflow_dispatch:
+
+# The job only calls the app; it needs no access to the repository.
+permissions: {}
+
+concurrency:
+  group: reminders
+  cancel-in-progress: false
+
+jobs:
+  send:
+    name: Send due reminders
+    runs-on: ubuntu-latest
+    timeout-minutes: 2
+    steps:
+      - name: Call the reminder endpoint
+        env:
+          APP_URL: ${{ vars.APP_URL }}
+          CRON_SECRET: ${{ secrets.CRON_SECRET }}
+        run: >-
+          curl --fail --silent --show-error --max-time 30
+          --header "Authorization: Bearer $CRON_SECRET"
+          "$APP_URL/api/cron/reminders"
