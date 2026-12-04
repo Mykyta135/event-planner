@@ -44,6 +44,7 @@ import {
 } from '@/features/events/components/event-form-dialog';
 import { CALENDAR_HEIGHT, CalendarGridSkeleton } from '@/features/events/components/event-skeletons';
 import { ImportanceMark } from '@/features/events/components/importance-mark';
+import { SeriesIcon } from '@/features/events/components/series-icon';
 import type { EventItem } from '@/features/events/queries';
 import { calendarSearchParams, eventFilterParsers, toDayParam } from '@/features/events/search-params';
 import { useIsBrowser } from '@/lib/use-is-browser';
@@ -333,6 +334,7 @@ export function EventCalendar({ events, view, firstDay }: EventCalendarProps) {
                 <ImportanceMark importance={eventsById.get(shown.id)?.importance ?? 'NORMAL'}>
                   {shown.title}
                 </ImportanceMark>
+                {eventsById.get(shown.id)?.series && <SeriesIcon />}
               </Box>
             )}
             datesSet={({ view: visible }) => {
