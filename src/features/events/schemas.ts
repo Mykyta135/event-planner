@@ -1,6 +1,8 @@
 import { z } from 'zod';
 import { Importance } from '@/generated/prisma/enums';
 
+export const SEARCH_QUERY_MAX_LENGTH = 100;
+
 export const eventFormSchema = z.object({
   title: z.string().trim().min(1, 'Enter a title').max(120, 'Use at most 120 characters'),
   description: z.string().trim().max(2000, 'Use at most 2000 characters'),

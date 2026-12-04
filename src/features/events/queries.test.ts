@@ -1,16 +1,22 @@
 import type { Session } from 'next-auth';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { listEventsAroundMonth } from '@/features/events/queries';
+import { EVENTS_PER_PAGE, listEventsAroundMonth, listEventsPage } from '@/features/events/queries';
+import type { EventFilters } from '@/features/events/search-params';
+import type { Importance } from '@/generated/prisma/enums';
 import { db } from '@/server/db';
 import { createTestUser, sessionFor } from '../../../tests/fixtures';
 
 const { auth } = vi.hoisted(() => ({ auth: vi.fn<() => Promise<Session | null>>() }));
 vi.mock('@/server/auth', () => ({ auth }));
 
+const noFilters: EventFilters = { q: '', importance: [] };
+
 let ann: string;
+let bob: string;
 
 beforeEach(async () => {
   ann = await createTestUser('Ann');
+  bob = await createTestUser('Bob');
   auth.mockResolvedValue(sessionFor(ann));
 });
 
@@ -18,9 +24,116 @@ function eventAt(userId: string, title: string, startsAt: string) {
   return { userId, title, startsAt: new Date(startsAt) };
 }
 
+function titlesOf(events: { title: string }[]) {
+  return events.map((event) => event.title);
+}
+
+describe('listEventsPage', () => {
+  it("lists the user's upcoming events soonest first and past events latest first", async () => {
+    await db.event.createMany({
+      data: [
+        eventAt(ann, 'Last year', '2020-06-01T10:00:00Z'),
+        eventAt(ann, 'Long ago', '2020-01-01T10:00:00Z'),
+        eventAt(ann, 'Far ahead', '2099-06-01T10:00:00Z'),
+        eventAt(ann, 'Next up', '2099-01-01T10:00:00Z'),
+        eventAt(bob, "Bob's future", '2099-01-01T10:00:00Z'),
+        eventAt(bob, "Bob's past", '2020-01-01T10:00:00Z'),
+      ],
+    });
+
+    const upcoming = await listEventsPage({ ...noFilters, period: 'upcoming', page: 1 });
+    const past = await listEventsPage({ ...noFilters, period: 'past', page: 1 });
+
+    expect(titlesOf(upcoming.events)).toEqual(['Next up', 'Far ahead']);
+    expect(titlesOf(past.events)).toEqual(['Last year', 'Long ago']);
+  });
+
+  it('matches the keyword in the title or description, ignoring case, among own events only', async () => {
+    await db.event.createMany({
+      data: [
+        { ...eventAt(ann, 'Team STANDUP', '2099-01-01T09:00:00Z') },
+        { ...eventAt(ann, 'Lunch', '2099-01-02T12:00:00Z'), description: 'Skip the standup notes' },
+        eventAt(ann, 'Dentist', '2099-01-03T15:00:00Z'),
+        eventAt(bob, 'Standup', '2099-01-01T09:00:00Z'),
+      ],
+    });
+
+    const { events } = await listEventsPage({ ...noFilters, q: '  standup ', period: 'upcoming', page: 1 });
+
+    expect(titlesOf(events)).toEqual(['Team STANDUP', 'Lunch']);
+  });
+
+  it('treats % and _ in the keyword as plain characters', async () => {
+    await db.event.createMany({
+      data: [
+        eventAt(ann, 'Sale 50% off', '2099-01-01T09:00:00Z'),
+        eventAt(ann, 'Sale 500', '2099-01-02T09:00:00Z'),
+        eventAt(ann, 'file_name review', '2099-01-03T09:00:00Z'),
+        eventAt(ann, 'filename review', '2099-01-04T09:00:00Z'),
+      ],
+    });
+
+    const percent = await listEventsPage({ ...noFilters, q: '50%', period: 'upcoming', page: 1 });
+    const underscore = await listEventsPage({ ...noFilters, q: 'file_', period: 'upcoming', page: 1 });
+
+    expect(titlesOf(percent.events)).toEqual(['Sale 50% off']);
+    expect(titlesOf(underscore.events)).toEqual(['file_name review']);
+  });
+
+  it('keeps only the selected importance levels', async () => {
+    const levels: Importance[] = ['NORMAL', 'IMPORTANT', 'CRITICAL'];
+    await db.event.createMany({
+      data: levels.map((importance, index) => ({
+        ...eventAt(ann, importance, `2099-01-0${index + 1}T09:00:00Z`),
+        importance,
+      })),
+    });
+
+    const { events } = await listEventsPage({
+      q: '',
+      importance: ['CRITICAL', 'NORMAL'],
+      period: 'upcoming',
+      page: 1,
+    });
+
+    expect(titlesOf(events)).toEqual(['NORMAL', 'CRITICAL']);
+  });
+
+  it('pages by a fixed size and serves the last page for a page past the end', async () => {
+    await db.event.createMany({
+      data: Array.from({ length: EVENTS_PER_PAGE + 3 }, (_, index) =>
+        eventAt(ann, `Event ${index + 1}`, new Date(Date.UTC(2099, 0, index + 1)).toISOString()),
+      ),
+    });
+
+    const first = await listEventsPage({ ...noFilters, period: 'upcoming', page: 1 });
+    const beyond = await listEventsPage({ ...noFilters, period: 'upcoming', page: 99 });
+
+    expect(first).toMatchObject({ page: 1, pageCount: 2 });
+    expect(first.events).toHaveLength(EVENTS_PER_PAGE);
+    expect(beyond).toMatchObject({ page: 2, pageCount: 2 });
+    expect(titlesOf(beyond.events)).toEqual(['Event 21', 'Event 22', 'Event 23']);
+  });
+
+  it('returns an empty first page when nothing matches', async () => {
+    expect(await listEventsPage({ ...noFilters, period: 'upcoming', page: 3 })).toEqual({
+      events: [],
+      page: 1,
+      pageCount: 0,
+    });
+  });
+
+  it('sends a guest to the login page', async () => {
+    auth.mockResolvedValue(null);
+
+    await expect(listEventsPage({ ...noFilters, period: 'upcoming', page: 1 })).rejects.toThrow(
+      'NEXT_REDIRECT',
+    );
+  });
+});
+
 describe('listEventsAroundMonth', () => {
   it("returns only the user's events from the month and a week either side, oldest first", async () => {
-    const bob = await createTestUser('Bob');
     await db.event.createMany({
       data: [
         eventAt(ann, 'Too early', '2026-11-23T23:59:59Z'),
@@ -33,9 +146,9 @@ describe('listEventsAroundMonth', () => {
       ],
     });
 
-    const events = await listEventsAroundMonth('2026-12');
+    const events = await listEventsAroundMonth('2026-12', noFilters);
 
-    expect(events.map((event) => event.title)).toEqual([
+    expect(titlesOf(events)).toEqual([
       'Grid overflow',
       'First of the month',
       'Mid month',
@@ -43,9 +156,23 @@ describe('listEventsAroundMonth', () => {
     ]);
   });
 
+  it('applies the keyword and importance filters', async () => {
+    await db.event.createMany({
+      data: [
+        { ...eventAt(ann, 'Board review', '2026-12-10T09:00:00Z'), importance: 'CRITICAL' },
+        { ...eventAt(ann, 'Code review', '2026-12-11T09:00:00Z'), importance: 'NORMAL' },
+        { ...eventAt(ann, 'Board dinner', '2026-12-12T19:00:00Z'), importance: 'IMPORTANT' },
+      ],
+    });
+
+    const events = await listEventsAroundMonth('2026-12', { q: 'review', importance: ['CRITICAL'] });
+
+    expect(titlesOf(events)).toEqual(['Board review']);
+  });
+
   it('sends a guest to the login page', async () => {
     auth.mockResolvedValue(null);
 
-    await expect(listEventsAroundMonth('2026-12')).rejects.toThrow('NEXT_REDIRECT');
+    await expect(listEventsAroundMonth('2026-12', noFilters)).rejects.toThrow('NEXT_REDIRECT');
   });
 });

@@ -1,4 +1,5 @@
 import 'server-only';
+import type { EventFilters, EventPeriod } from '@/features/events/search-params';
 import { type Prisma } from '@/generated/prisma/client';
 import { db } from '@/server/db';
 import { requireUserId } from '@/server/session';
@@ -19,8 +20,29 @@ const RANGE_PADDING_DAYS = 7;
 // A month is bounded by dates, not by count; this stops one account from pulling an unbounded list.
 const MAX_EVENTS_IN_RANGE = 500;
 
-/** The signed-in user's events around a `yyyy-MM` month, oldest first. */
-export async function listEventsAroundMonth(month: string): Promise<EventItem[]> {
+export const EVENTS_PER_PAGE = 20;
+
+// Prisma passes `contains` to LIKE as is, so `%` and `_` would act as wildcards. Backslash is
+// Postgres's default LIKE escape character.
+function escapeLikePattern(text: string): string {
+  return text.replace(/[\\%_]/g, '\\$&');
+}
+
+function matchingFilters({ q, importance }: EventFilters): Prisma.EventWhereInput {
+  const keyword = escapeLikePattern(q.trim());
+  return {
+    ...(keyword && {
+      OR: [
+        { title: { contains: keyword, mode: 'insensitive' } },
+        { description: { contains: keyword, mode: 'insensitive' } },
+      ],
+    }),
+    ...(importance.length > 0 && { importance: { in: importance } }),
+  };
+}
+
+/** The signed-in user's events around a `yyyy-MM` month that match the filters, oldest first. */
+export async function listEventsAroundMonth(month: string, filters: EventFilters): Promise<EventItem[]> {
   const userId = await requireUserId();
   const from = new Date(`${month}-01T00:00:00Z`);
   from.setUTCDate(from.getUTCDate() - RANGE_PADDING_DAYS);
@@ -28,9 +50,40 @@ export async function listEventsAroundMonth(month: string): Promise<EventItem[]>
   to.setUTCMonth(to.getUTCMonth() + 1, 1 + RANGE_PADDING_DAYS);
 
   return db.event.findMany({
-    where: { userId, startsAt: { gte: from, lt: to } },
+    where: { userId, startsAt: { gte: from, lt: to }, ...matchingFilters(filters) },
     orderBy: { startsAt: 'asc' },
     take: MAX_EVENTS_IN_RANGE,
     select: eventSelect,
   });
+}
+
+type EventsPageRequest = EventFilters & { period: EventPeriod; page: number };
+
+export type EventsPage = { events: EventItem[]; page: number; pageCount: number };
+
+/**
+ * One page of the signed-in user's upcoming (soonest first) or past (latest first) events that
+ * match the filters. A page outside the range, from an old link or a hand-edited URL, is clamped.
+ */
+export async function listEventsPage({ period, page, ...filters }: EventsPageRequest): Promise<EventsPage> {
+  const userId = await requireUserId();
+  const now = new Date();
+  const where: Prisma.EventWhereInput = {
+    userId,
+    startsAt: period === 'upcoming' ? { gte: now } : { lt: now },
+    ...matchingFilters(filters),
+  };
+
+  const pageCount = Math.ceil((await db.event.count({ where })) / EVENTS_PER_PAGE);
+  const currentPage = Math.max(1, Math.min(page, pageCount));
+  if (pageCount === 0) return { events: [], page: currentPage, pageCount };
+
+  const events = await db.event.findMany({
+    where,
+    orderBy: { startsAt: period === 'upcoming' ? 'asc' : 'desc' },
+    skip: (currentPage - 1) * EVENTS_PER_PAGE,
+    take: EVENTS_PER_PAGE,
+    select: eventSelect,
+  });
+  return { events, page: currentPage, pageCount };
 }
