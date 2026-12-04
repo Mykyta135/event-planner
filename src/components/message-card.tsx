@@ -18,7 +18,7 @@ export function MessageCard({ icon: Icon, title, hint, action }: MessageCardProp
     <Paper variant="outlined" sx={{ py: 6, px: 3 }}>
       <Stack spacing={1} sx={{ alignItems: 'center', textAlign: 'center' }}>
         <Icon sx={{ fontSize: 40, color: 'text.disabled' }} />
-        <Typography variant="h6" component="p">
+        <Typography variant="h6" component="h2">
           {title}
         </Typography>
         <Typography color="text.secondary">{hint}</Typography>
