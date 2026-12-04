@@ -5,7 +5,7 @@ import { db } from '@/server/db';
 vi.mock('server-only', () => ({}));
 
 beforeEach(async () => {
-  await db.$executeRaw`TRUNCATE TABLE users CASCADE`;
+  await db.$executeRaw`TRUNCATE TABLE users, rate_limit_hits CASCADE`;
 });
 
 afterAll(async () => {

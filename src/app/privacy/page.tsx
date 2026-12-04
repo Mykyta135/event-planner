@@ -9,7 +9,7 @@ export const metadata: Metadata = { title: 'Privacy policy' };
 const SECTIONS = [
   {
     title: 'What is stored',
-    text: 'Your name and email address, a hash of your password if you set one, the address of your profile picture if you sign in with Google, and the events you create.',
+    text: 'Your name and email address, a hash of your password if you set one, the address of your profile picture if you sign in with Google, and the events you create. Failed sign-ins and registrations are counted for a day under a one-way hash of the email and IP address, to slow down password guessing.',
   },
   {
     title: 'How it is used',

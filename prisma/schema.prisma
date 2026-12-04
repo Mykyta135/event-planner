@@ -47,3 +47,14 @@ model Event {
   @@index([userId, startsAt])
   @@map("events")
 }
+
+/// One attempt counted against a rate limit. Rows older than a day are deleted as new ones arrive.
+model RateLimitHit {
+  id        String   @id @default(uuid()) @db.Uuid
+  /// sha256 of the scope and the client's identifiers, so no email or IP is stored in clear.
+  key       String   @db.Char(64)
+  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz
+
+  @@index([key, createdAt])
+  @@map("rate_limit_hits")
+}
