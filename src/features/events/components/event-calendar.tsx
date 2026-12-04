@@ -121,6 +121,8 @@ export function EventCalendar({ events, view, firstDay }: EventCalendarProps) {
         id: event.id,
         title: event.title,
         start: event.startsAt,
+        end: event.endsAt ?? undefined,
+        allDay: event.isAllDay,
       })),
     [events],
   );
@@ -133,7 +135,11 @@ export function EventCalendar({ events, view, firstDay }: EventCalendarProps) {
     shown !== undefined &&
     shownView === view &&
     toDayParam(shown.currentStart) === firstDay &&
-    !events.some((event) => event.startsAt >= shown.currentStart && event.startsAt < shown.currentEnd);
+    !events.some(
+      (event) =>
+        event.startsAt < shown.currentEnd &&
+        (event.endsAt ? event.endsAt > shown.currentStart : event.startsAt >= shown.currentStart),
+    );
 
   return (
     <Stack spacing={2}>
@@ -252,8 +258,6 @@ export function EventCalendar({ events, view, firstDay }: EventCalendarProps) {
             initialView={FULLCALENDAR_VIEWS[view]}
             initialDate={firstDay}
             headerToolbar={false}
-            // Events have only a start for now, so the all-day row would always be empty.
-            allDaySlot={false}
             nowIndicator
             scrollTime="08:00:00"
             slotHeaderFormat={TIME_FORMAT}

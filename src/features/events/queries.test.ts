@@ -115,6 +115,24 @@ describe('listEventsPage', () => {
     expect(titlesOf(beyond.events)).toEqual(['Event 21', 'Event 22', 'Event 23']);
   });
 
+  it('keeps an event that has started but not ended among the upcoming ones', async () => {
+    const hour = 60 * 60 * 1000;
+    const now = Date.now();
+    await db.event.createMany({
+      data: [
+        { ...eventAt(ann, 'In progress', new Date(now - hour).toISOString()), endsAt: new Date(now + hour) },
+        { ...eventAt(ann, 'Finished', new Date(now - 2 * hour).toISOString()), endsAt: new Date(now - hour) },
+        eventAt(ann, 'Started, no end', new Date(now - hour).toISOString()),
+      ],
+    });
+
+    const upcoming = await listEventsPage({ ...noFilters, period: 'upcoming', page: 1 });
+    const past = await listEventsPage({ ...noFilters, period: 'past', page: 1 });
+
+    expect(titlesOf(upcoming.events)).toEqual(['In progress']);
+    expect(titlesOf(past.events)).toEqual(['Started, no end', 'Finished']);
+  });
+
   it('returns an empty first page when nothing matches', async () => {
     expect(await listEventsPage({ ...noFilters, period: 'upcoming', page: 3 })).toEqual({
       events: [],
@@ -188,6 +206,19 @@ describe('listEventsInRange', () => {
     const events = await listEventsInRange('day', '2026-12-10', noFilters);
 
     expect(titlesOf(events)).toEqual(['Day before', 'On the day', 'Day after']);
+  });
+
+  it('includes an event that started before the range and ends inside it', async () => {
+    await db.event.createMany({
+      data: [
+        { ...eventAt(ann, 'Conference', '2026-12-01T09:00:00Z'), endsAt: new Date('2026-12-10T12:00:00Z') },
+        { ...eventAt(ann, 'Over before', '2026-12-01T09:00:00Z'), endsAt: new Date('2026-12-08T23:00:00Z') },
+      ],
+    });
+
+    const events = await listEventsInRange('day', '2026-12-10', noFilters);
+
+    expect(titlesOf(events)).toEqual(['Conference']);
   });
 
   it('applies the keyword and importance filters', async () => {

@@ -144,20 +144,7 @@ export function EventList({ events, page, pageCount, period }: EventListProps) {
                           },
                         }}
                       >
-                        <Typography
-                          component="time"
-                          dateTime={event.startsAt.toISOString()}
-                          // Read like a timetable: the time is the first thing the eye scans down.
-                          sx={{
-                            width: 52,
-                            flexShrink: 0,
-                            fontSize: '1.0625rem',
-                            fontWeight: 700,
-                            fontVariantNumeric: 'tabular-nums',
-                          }}
-                        >
-                          {format(event.startsAt, 'HH:mm')}
-                        </Typography>
+                        <EventTime event={event} />
                         <ListItemText
                           primary={
                             <ImportanceMark importance={event.importance}>{event.title}</ImportanceMark>
@@ -201,6 +188,29 @@ export function EventList({ events, page, pageCount, period }: EventListProps) {
   );
 }
 
+/**
+ * The start over the end, or "All day". Read like a timetable: the start is the first thing the eye
+ * scans down. An end on a later day shows its date instead of its time.
+ */
+function EventTime({ event: { startsAt, endsAt, isAllDay } }: { event: EventItem }) {
+  return (
+    <Box
+      component="time"
+      dateTime={startsAt.toISOString()}
+      sx={{ width: 64, flexShrink: 0, fontVariantNumeric: 'tabular-nums' }}
+    >
+      <Typography sx={{ fontSize: '1.0625rem', fontWeight: 700 }}>
+        {isAllDay ? 'All day' : format(startsAt, 'HH:mm')}
+      </Typography>
+      {endsAt && !isAllDay && (
+        <Typography variant="body2" color="text.secondary">
+          {format(endsAt, isSameDay(startsAt, endsAt) ? 'HH:mm' : 'd MMM')}
+        </Typography>
+      )}
+    </Box>
+  );
+}
+
 type EmptyStateProps = {
   hasFilters: boolean;
   period: EventPeriod;
@@ -214,7 +224,7 @@ function EmptyState({ hasFilters, period, onClearFilters, onCreate }: EmptyState
     ? ['No events match', 'Try another keyword or importance level.']
     : period === 'upcoming'
       ? ['No upcoming events', 'Plan your next one and it will show up here.']
-      : ['No past events', 'Events move here once their start time has passed.'];
+      : ['No past events', 'Events move here once they are over.'];
 
   return (
     <MessageCard
