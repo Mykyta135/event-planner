@@ -1,6 +1,7 @@
 'use client';
 
 import AddIcon from '@mui/icons-material/Add';
+import ChevronRightIcon from '@mui/icons-material/ChevronRight';
 import EventAvailableIcon from '@mui/icons-material/EventAvailable';
 import SearchOffIcon from '@mui/icons-material/SearchOff';
 import Box from '@mui/material/Box';
@@ -13,6 +14,7 @@ import Pagination from '@mui/material/Pagination';
 import Paper from '@mui/material/Paper';
 import Skeleton from '@mui/material/Skeleton';
 import Stack from '@mui/material/Stack';
+import { svgIconClasses } from '@mui/material/SvgIcon';
 import ToggleButton from '@mui/material/ToggleButton';
 import ToggleButtonGroup from '@mui/material/ToggleButtonGroup';
 import Typography from '@mui/material/Typography';
@@ -136,7 +138,14 @@ export function EventList({ events, page, pageCount, period }: EventListProps) {
                         key={event.id}
                         divider={index < dayEvents.length - 1}
                         onClick={() => setDialog({ event })}
-                        sx={{ gap: 2, py: 1.5 }}
+                        sx={{
+                          gap: 2,
+                          py: 1.5,
+                          // The chevron says "opens"; it appears where a pointer or keyboard focus is.
+                          [`&:hover .${svgIconClasses.root}, &.Mui-focusVisible .${svgIconClasses.root}`]: {
+                            opacity: 1,
+                          },
+                        }}
                       >
                         <Typography
                           component="time"
@@ -161,6 +170,16 @@ export function EventList({ events, page, pageCount, period }: EventListProps) {
                           sx={{ minWidth: 0, my: 0 }}
                         />
                         <ImportanceChip importance={event.importance} />
+                        {/* Phones have no hover, so the chevron would only take width from the title there. */}
+                        <ChevronRightIcon
+                          aria-hidden
+                          sx={{
+                            display: { xs: 'none', sm: 'block' },
+                            color: 'primary.main',
+                            opacity: 0,
+                            mr: -0.5,
+                          }}
+                        />
                       </ListItemButton>
                     ))}
                   </List>
