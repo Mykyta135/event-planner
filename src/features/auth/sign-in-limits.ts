@@ -1,4 +1,5 @@
 import 'server-only';
+import { TRPCError } from '@trpc/server';
 import { CredentialsSignin } from 'next-auth';
 import { findUserByCredentials, type SessionUser } from '@/features/auth/users';
 import { recordAttempt } from '@/server/rate-limit';
@@ -30,6 +31,26 @@ export async function verifyCredentialsWithLimit(credentials: {
   const user = await findUserByCredentials(email, password);
   if (user) await attempt.forgive();
   return user;
+}
+
+/** The answer of every auth action refused by a limit. */
+export function tooManyAttemptsError(): TRPCError {
+  return new TRPCError({
+    code: 'TOO_MANY_REQUESTS',
+    message: 'Too many attempts. Try again in a few minutes.',
+  });
+}
+
+/**
+ * Counts a password reset request. Per email and IP, one client can't flood an inbox; per IP, it
+ * can't walk through many addresses. Never per email alone, or anyone could block a user's reset.
+ */
+export async function isPasswordResetAllowed(email: string, ip: string): Promise<boolean> {
+  const attempt = await recordAttempt([
+    { key: ['forgot-password', email, ip], max: 3, windowMs: 60 * MINUTE_MS },
+    { key: ['forgot-password', ip], max: 5, windowMs: 60 * MINUTE_MS },
+  ]);
+  return attempt !== null;
 }
 
 /** Counts a registration from this IP; false once it has made 5 in an hour. */
