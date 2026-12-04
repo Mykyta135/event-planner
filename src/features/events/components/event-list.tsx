@@ -30,6 +30,7 @@ import {
 import { EventDaysSkeleton } from '@/features/events/components/event-skeletons';
 import { ImportanceChip } from '@/features/events/components/importance-chip';
 import { ImportanceMark } from '@/features/events/components/importance-mark';
+import { SeriesIcon } from '@/features/events/components/series-icon';
 import type { EventItem, EventsPage } from '@/features/events/queries';
 import { EVENT_PERIODS, type EventPeriod, listSearchParams } from '@/features/events/search-params';
 import { useIsBrowser } from '@/lib/use-is-browser';
@@ -147,7 +148,10 @@ export function EventList({ events, page, pageCount, period }: EventListProps) {
                         <EventTime event={event} />
                         <ListItemText
                           primary={
-                            <ImportanceMark importance={event.importance}>{event.title}</ImportanceMark>
+                            <>
+                              <ImportanceMark importance={event.importance}>{event.title}</ImportanceMark>
+                              {event.series && <SeriesIcon />}
+                            </>
                           }
                           secondary={event.description}
                           slotProps={{ primary: { noWrap: true }, secondary: { noWrap: true } }}

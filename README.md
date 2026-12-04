@@ -19,6 +19,11 @@ Plan your events on a calendar or as a list, filter them by importance and searc
   The view and the shown date are in the URL, so a reload or a shared link opens the same period.
 - Drag an event in the calendar to move it, or its edge to change its length; if saving fails, it
   goes back.
+- Repeating events: daily, weekly, monthly or yearly, every 1 to 30 periods, until a chosen day, up
+  to 366 events per series. Times are counted in the browser's time zone, so 10:00 stays 10:00
+  across DST changes; a monthly series on the 31st falls on the last day of shorter months. Editing
+  or deleting a repeating event asks whether it is this event or all of them; dragging moves only
+  the one event. A repeat icon marks them in the calendar and the list.
 - Importance filter and keyword search over title and description, kept in the URL.
 - Sign-in with email and password or with Google; every user sees only their own events.
 - Password guessing is throttled in Postgres, shared by every serverless instance: 5 failed sign-ins
@@ -105,6 +110,10 @@ tests/          shared test setup; tests sit next to the code they cover
   at sign-in. Google never signs in to an account that has a password: registration doesn't verify
   emails, so someone could register another person's address first and wait for them to arrive.
 - **Times are stored in UTC** and shown in the browser's time zone.
+- **A series is stored as plain events.** Each occurrence is its own row linked to its series, so
+  search, the importance filter, paging and drag-and-drop work on them unchanged, and one event can
+  be edited alone. The cost is a cap on series length. Editing all events makes the series again from
+  the edited one, which undoes earlier single-event changes; the dialog says so.
 
 ## Deployment
 
@@ -116,7 +125,9 @@ Vercel with Neon Postgres. The `vercel-build` script applies migrations before b
 
 ## Not done
 
-- Recurring events, reminders, sharing.
+- Reminders, sharing.
+- Open-ended series, rules like "every second Tuesday" or "weekdays only", and "this and following
+  events" edits.
 - Multi-day all-day events: the form makes an all-day event one day long.
 - Email verification.
 - Changing the password while signed in: only the reset by email sets a new one.
