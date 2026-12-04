@@ -51,7 +51,12 @@ beforeEach(() => {
 describe('requestPasswordReset', () => {
   it('answers the same for an account, an unknown email and a Google-only account', async () => {
     await createUser(ann);
-    await upsertGoogleUser({ name: 'Bob', email: 'bob@example.com', image: null });
+    await upsertGoogleUser({
+      name: 'Bob',
+      email: 'bob@example.com',
+      image: null,
+      emailVerifiedAt: new Date(),
+    });
 
     const responses = [
       await requestAndSettle(' ANN@example.com '),

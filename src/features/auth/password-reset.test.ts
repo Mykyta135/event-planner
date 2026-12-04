@@ -47,7 +47,7 @@ describe('sendPasswordResetLink', () => {
   });
 
   it('sends nothing to an account created through Google', async () => {
-    await upsertGoogleUser({ name: 'Ann', email: ann.email, image: null });
+    await upsertGoogleUser({ name: 'Ann', email: ann.email, image: null, emailVerifiedAt: new Date() });
 
     await sendPasswordResetLink(ann.email);
 

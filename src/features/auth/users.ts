@@ -65,22 +65,28 @@ export async function isSessionValid(id: string, issuedAt: number | undefined): 
 }
 
 /**
- * True when the email belongs to an account with a password. Registration doesn't verify
- * emails, so such an account may have been created by someone else: Google must not sign in to it.
+ * True when the email belongs to a password account whose owner hasn't verified it. Anyone can
+ * register any address, so such an account may have been created by someone else, waiting for the
+ * address's owner: Google must not sign in to it.
  */
-export async function hasPasswordAccount(email: string): Promise<boolean> {
-  const user = await db.user.findUnique({ where: { email }, select: { passwordHash: true } });
-  return Boolean(user?.passwordHash);
+export async function isUnverifiedPasswordAccount(email: string): Promise<boolean> {
+  const user = await db.user.findUnique({
+    where: { email },
+    select: { passwordHash: true, emailVerifiedAt: true },
+  });
+  return Boolean(user?.passwordHash && !user.emailVerifiedAt);
 }
 
 /**
- * Called only for emails Google has verified and that have no password account, so an existing
- * account with the email is this person's earlier Google sign-in.
+ * Called only for emails Google has verified and that have no unverified password account, so an
+ * existing account with the email is this person's: their earlier Google sign-in, or a password
+ * account they verified, which Google then signs in to as well.
  */
 export async function upsertGoogleUser(profile: {
   email: string;
   name: string;
   image: string | null;
+  emailVerifiedAt: Date | null;
 }): Promise<SessionUser> {
   return db.user.upsert({
     where: { email: profile.email },
