@@ -19,7 +19,8 @@
     "db:deploy": "prisma migrate deploy",
     "postinstall": "prisma generate",
     "prepare": "husky",
-    "vercel-build": "prisma migrate deploy && next build"
+    "vercel-build": "prisma migrate deploy && next build",
+    "db:seed": "prisma db seed"
   },
   "dependencies": {
     "@emotion/cache": "^11.14.0",
@@ -62,6 +63,7 @@
     "lint-staged": "^17.6.3",
     "prettier": "^3.10.2",
     "prisma": "7.10.1",
+    "tsx": "^4.23.15",
     "typescript": "^5",
     "typescript-eslint": "^8.74.0",
     "vitest": "^5.1.2"
