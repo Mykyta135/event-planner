@@ -5,6 +5,7 @@ import Toolbar from '@mui/material/Toolbar';
 import Typography from '@mui/material/Typography';
 import { redirect } from 'next/navigation';
 import { UserMenu } from '@/features/auth/components/user-menu';
+import { EventViewTabs } from '@/features/events/components/event-view-tabs';
 import { auth } from '@/server/auth';
 
 export default async function AppLayout({ children }: LayoutProps<'/'>) {
@@ -17,11 +18,14 @@ export default async function AppLayout({ children }: LayoutProps<'/'>) {
   return (
     <Box sx={{ minHeight: '100dvh', display: 'flex', flexDirection: 'column' }}>
       <AppBar position="sticky">
-        <Toolbar sx={{ gap: 1 }}>
+        <Toolbar sx={{ gap: { xs: 1, sm: 2 } }}>
           <EventNoteIcon color="primary" />
-          <Typography variant="h6" component="p" sx={{ flexGrow: 1 }}>
+          {/* A phone-width bar holds the logo, both tabs and the avatar, but not the name too. */}
+          <Typography variant="h6" component="p" sx={{ display: { xs: 'none', sm: 'block' } }}>
             Event Planner
           </Typography>
+          <EventViewTabs />
+          <Box sx={{ flexGrow: 1 }} />
           <UserMenu user={{ name: name ?? email ?? 'Account', email: email ?? '', image: image ?? null }} />
         </Toolbar>
       </AppBar>

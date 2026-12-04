@@ -7,9 +7,9 @@ import { loadCalendarSearchParams, toMonthParam } from '@/features/events/search
 export const metadata: Metadata = { title: 'Calendar' };
 
 export default async function CalendarPage({ searchParams }: PageProps<'/calendar'>) {
-  const { month } = await loadCalendarSearchParams(searchParams);
+  const { month, ...filters } = await loadCalendarSearchParams(searchParams);
   const visibleMonth = month ?? toMonthParam(new Date());
-  const events = await listEventsAroundMonth(visibleMonth);
+  const events = await listEventsAroundMonth(visibleMonth, filters);
 
   return (
     <Container sx={{ py: { xs: 2, md: 4 } }}>

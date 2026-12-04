@@ -20,15 +20,19 @@ import Stack from '@mui/material/Stack';
 import { useTheme } from '@mui/material/styles';
 import Typography from '@mui/material/Typography';
 import useMediaQuery from '@mui/material/useMediaQuery';
-import { addHours, setHours, startOfHour } from 'date-fns';
+import { setHours } from 'date-fns';
 import { useQueryState } from 'nuqs';
-import { useMemo, useState, useSyncExternalStore, useTransition } from 'react';
-import { EventFormDialog } from '@/features/events/components/event-form-dialog';
+import { useMemo, useState, useTransition } from 'react';
+import { EventFilters } from '@/features/events/components/event-filters';
+import {
+  EventFormDialog,
+  type EventFormTarget,
+  nextFullHour,
+} from '@/features/events/components/event-form-dialog';
 import { IMPORTANCE_DISPLAY } from '@/features/events/importance';
 import type { EventItem } from '@/features/events/queries';
 import { parseAsMonth, toMonthParam } from '@/features/events/search-params';
-
-type DialogState = { event: EventItem } | { startsAt: Date } | null;
+import { useIsBrowser } from '@/lib/use-is-browser';
 
 type EventCalendarProps = {
   events: EventItem[];
@@ -39,25 +43,18 @@ type EventCalendarProps = {
 const DEFAULT_START_HOUR = 9;
 const CALENDAR_HEIGHT = 680;
 
-const subscribeToNothing = () => () => {};
-
 export function EventCalendar({ events, month }: EventCalendarProps) {
   const controller = useCalendarController();
   // A phone-width day cell fits about eight characters; the title matters more than the time.
   const isCompact = useMediaQuery(useTheme().breakpoints.down('sm'));
-  const [dialog, setDialog] = useState<DialogState>(null);
-  const [isLoadingMonth, startLoadingMonth] = useTransition();
+  const [dialog, setDialog] = useState<EventFormTarget | null>(null);
+  const [isLoading, startLoading] = useTransition();
   // Replace, not push: the back button would change the URL but not the calendar.
   const [, setMonth] = useQueryState(
     'month',
-    parseAsMonth.withOptions({ shallow: false, history: 'replace', startTransition: startLoadingMonth }),
+    parseAsMonth.withOptions({ shallow: false, history: 'replace', startTransition: startLoading }),
   );
-  // The grid depends on the browser's time zone and today's date, which the server can't know.
-  const isBrowser = useSyncExternalStore(
-    subscribeToNothing,
-    () => true,
-    () => false,
-  );
+  const isBrowser = useIsBrowser();
 
   const calendarEvents = useMemo(
     () =>
@@ -90,14 +87,16 @@ export function EventCalendar({ events, month }: EventCalendarProps) {
         <Button
           variant="contained"
           startIcon={<AddIcon />}
-          onClick={() => setDialog({ startsAt: addHours(startOfHour(new Date()), 1) })}
+          onClick={() => setDialog({ startsAt: nextFullHour() })}
         >
           New event
         </Button>
       </Stack>
 
+      <EventFilters startTransition={startLoading} />
+
       <Paper variant="outlined" sx={{ position: 'relative', overflow: 'hidden' }}>
-        {isLoadingMonth && <LinearProgress sx={{ position: 'absolute', inset: '0 0 auto', zIndex: 1 }} />}
+        {isLoading && <LinearProgress sx={{ position: 'absolute', inset: '0 0 auto', zIndex: 1 }} />}
         {isBrowser ? (
           <FullCalendar
             controller={controller}
