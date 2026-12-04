@@ -1,5 +1,5 @@
-import { z } from 'zod';
 import { Importance } from '@/generated/prisma/enums';
+import { z } from '@/lib/zod';
 
 export const SEARCH_QUERY_MAX_LENGTH = 100;
 
