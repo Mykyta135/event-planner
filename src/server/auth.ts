@@ -3,8 +3,10 @@ import NextAuth, { CredentialsSignin } from 'next-auth';
 import Credentials from 'next-auth/providers/credentials';
 import Google from 'next-auth/providers/google';
 import { loginSchema } from '@/features/auth/schemas';
-import { findUserByCredentials, upsertGoogleUser } from '@/features/auth/users';
+import { verifyCredentialsWithLimit } from '@/features/auth/sign-in-limits';
+import { upsertGoogleUser } from '@/features/auth/users';
 import { env } from '@/server/env';
+import { clientIp } from '@/server/rate-limit';
 
 export const isGoogleEnabled = Boolean(env.AUTH_GOOGLE_ID && env.AUTH_GOOGLE_SECRET);
 
@@ -21,10 +23,12 @@ export const { handlers, auth, signIn, signOut } = NextAuth({
   providers: [
     Credentials({
       credentials: { email: {}, password: {} },
-      async authorize(credentials) {
+      // The limit is checked here, not in the login action, because the Auth.js route
+      // (/api/auth/callback/credentials) reaches this too.
+      async authorize(credentials, request) {
         const parsed = loginSchema.safeParse(credentials);
         if (!parsed.success) return null;
-        return findUserByCredentials(parsed.data.email, parsed.data.password);
+        return verifyCredentialsWithLimit({ ...parsed.data, ip: clientIp(request.headers) });
       },
     }),
     ...(isGoogleEnabled

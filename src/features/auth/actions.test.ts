@@ -1,6 +1,7 @@
 import { CredentialsSignin, type Session } from 'next-auth';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { deleteAccount, login, register } from '@/features/auth/actions';
+import { TooManyLoginAttempts } from '@/features/auth/sign-in-limits';
 import { db } from '@/server/db';
 import { createTestUser, sessionFor } from '../../../tests/fixtures';
 
@@ -10,6 +11,9 @@ const { auth, signIn, signOut } = vi.hoisted(() => ({
   signOut: vi.fn(),
 }));
 vi.mock('@/server/auth', () => ({ auth, signIn, signOut, isGoogleEnabled: false }));
+vi.mock('next/headers', () => ({
+  headers: () => Promise.resolve(new Headers({ 'x-forwarded-for': '203.0.113.7' })),
+}));
 
 beforeEach(() => {
   auth.mockResolvedValue(null);
@@ -52,6 +56,20 @@ describe('register', () => {
     expect(await db.user.count()).toBe(0);
   });
 
+  it('returns TOO_MANY_REQUESTS for the 6th registration in an hour from one IP', async () => {
+    for (let index = 0; index < 5; index += 1) await register({ ...ann, email: `ann${index}@example.com` });
+
+    const response = await register(ann);
+
+    expect(response).toMatchObject({
+      error: {
+        message: 'Too many attempts. Try again in a few minutes.',
+        data: { code: 'TOO_MANY_REQUESTS' },
+      },
+    });
+    expect(await db.user.count()).toBe(5);
+  });
+
   it('ignores a callback path that leaves the site', async () => {
     await register({ ...ann, callbackPath: '//evil.example.com' });
 
@@ -67,6 +85,19 @@ describe('login', () => {
 
     expect(response).toMatchObject({
       error: { message: 'Wrong email or password', data: { code: 'UNAUTHORIZED' } },
+    });
+  });
+
+  it('returns TOO_MANY_REQUESTS when the sign-in limit is used up', async () => {
+    signIn.mockRejectedValue(new TooManyLoginAttempts());
+
+    const response = await login({ email: ann.email, password: ann.password });
+
+    expect(response).toMatchObject({
+      error: {
+        message: 'Too many attempts. Try again in a few minutes.',
+        data: { code: 'TOO_MANY_REQUESTS' },
+      },
     });
   });
 

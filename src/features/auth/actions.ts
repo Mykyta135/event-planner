@@ -1,6 +1,7 @@
 'use server';
 
 import { TRPCError } from '@trpc/server';
+import { headers } from 'next/headers';
 import { CredentialsSignin } from 'next-auth';
 import {
   deleteAccountSchema,
@@ -8,17 +9,27 @@ import {
   loginInputSchema,
   registerInputSchema,
 } from '@/features/auth/schemas';
+import { isRegistrationAllowed, TooManyLoginAttempts } from '@/features/auth/sign-in-limits';
 import { createUser, deleteUser } from '@/features/auth/users';
 import { signIn, signOut } from '@/server/auth';
 import { isUniqueViolation } from '@/server/prisma-errors';
+import { clientIp } from '@/server/rate-limit';
 import { createAction, protectedProcedure, publicProcedure } from '@/server/trpc';
 
 const HOME_PATH = '/calendar';
+
+function tooManyAttempts() {
+  return new TRPCError({
+    code: 'TOO_MANY_REQUESTS',
+    message: 'Too many attempts. Try again in a few minutes.',
+  });
+}
 
 // Each signIn sets the session cookie and redirects; the redirect is rethrown to Next.
 
 export const register = createAction(
   publicProcedure.input(registerInputSchema).mutation(async ({ input }) => {
+    if (!(await isRegistrationAllowed(clientIp(await headers())))) throw tooManyAttempts();
     try {
       await createUser(input);
     } catch (error) {
@@ -47,6 +58,7 @@ export const login = createAction(
         redirectTo: input.callbackPath ?? HOME_PATH,
       });
     } catch (error) {
+      if (error instanceof TooManyLoginAttempts) throw tooManyAttempts();
       // One message for an unknown email, a wrong password and a Google-only account.
       if (error instanceof CredentialsSignin) {
         throw new TRPCError({ code: 'UNAUTHORIZED', message: 'Wrong email or password' });
