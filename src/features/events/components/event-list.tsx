@@ -21,16 +21,14 @@ import { format, isSameDay, isThisYear, isToday, isTomorrow, isYesterday, startO
 import { useQueryStates } from 'nuqs';
 import { useMemo, useState, useTransition } from 'react';
 import { MessageCard } from '@/components/message-card';
+import { EventDialog } from '@/features/events/components/event-dialog';
 import { EventFilters } from '@/features/events/components/event-filters';
-import {
-  EventFormDialog,
-  type EventFormTarget,
-  nextFullHour,
-} from '@/features/events/components/event-form-dialog';
+import { type EventFormTarget, nextFullHour } from '@/features/events/components/event-form-dialog';
 import { EventDaysSkeleton } from '@/features/events/components/event-skeletons';
 import { ImportanceChip } from '@/features/events/components/importance-chip';
 import { ImportanceMark } from '@/features/events/components/importance-mark';
 import { SeriesIcon } from '@/features/events/components/series-icon';
+import { SharedIcon } from '@/features/events/components/shared-icon';
 import type { EventItem, EventsPage } from '@/features/events/queries';
 import { EVENT_PERIODS, type EventPeriod, listSearchParams } from '@/features/events/search-params';
 import { useIsBrowser } from '@/lib/use-is-browser';
@@ -155,9 +153,14 @@ export function EventList({ events, page, pageCount, period, canRemind }: EventL
                             <>
                               <ImportanceMark importance={event.importance}>{event.title}</ImportanceMark>
                               {event.series && <SeriesIcon />}
+                              <SharedIcon ownerName={event.sharedBy} />
                             </>
                           }
-                          secondary={event.description}
+                          secondary={
+                            event.sharedBy
+                              ? [`Shared by ${event.sharedBy}`, event.description].filter(Boolean).join(' · ')
+                              : event.description
+                          }
                           slotProps={{ primary: { noWrap: true }, secondary: { noWrap: true } }}
                           sx={{ minWidth: 0, my: 0 }}
                         />
@@ -191,7 +194,7 @@ export function EventList({ events, page, pageCount, period, canRemind }: EventL
         />
       )}
 
-      {dialog && <EventFormDialog {...dialog} canRemind={canRemind} onClose={() => setDialog(null)} />}
+      {dialog && <EventDialog {...dialog} canRemind={canRemind} onClose={() => setDialog(null)} />}
     </Stack>
   );
 }

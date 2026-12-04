@@ -36,15 +36,13 @@ import { useMemo, useState, useTransition } from 'react';
 import { rescheduleEvent } from '@/features/events/actions';
 import { CALENDAR_VIEWS, type CalendarView } from '@/features/events/calendar-period';
 import { EmptyPeriodNotice } from '@/features/events/components/empty-period-notice';
+import { EventDialog } from '@/features/events/components/event-dialog';
 import { EventFilters } from '@/features/events/components/event-filters';
-import {
-  EventFormDialog,
-  type EventFormTarget,
-  nextFullHour,
-} from '@/features/events/components/event-form-dialog';
+import { type EventFormTarget, nextFullHour } from '@/features/events/components/event-form-dialog';
 import { CALENDAR_HEIGHT, CalendarGridSkeleton } from '@/features/events/components/event-skeletons';
 import { ImportanceMark } from '@/features/events/components/importance-mark';
 import { SeriesIcon } from '@/features/events/components/series-icon';
+import { SharedIcon } from '@/features/events/components/shared-icon';
 import type { EventItem } from '@/features/events/queries';
 import { calendarSearchParams, eventFilterParsers, toDayParam } from '@/features/events/search-params';
 import { useIsBrowser } from '@/lib/use-is-browser';
@@ -158,6 +156,8 @@ export function EventCalendar({ events, view, firstDay, canRemind }: EventCalend
         start: event.startsAt,
         end: event.endsAt ?? undefined,
         allDay: event.isAllDay,
+        // Only the owner moves an event; the server would refuse a recipient's drag anyway.
+        editable: !event.sharedBy,
       })),
     [events],
   );
@@ -337,6 +337,7 @@ export function EventCalendar({ events, view, firstDay, canRemind }: EventCalend
                   {shown.title}
                 </ImportanceMark>
                 {eventsById.get(shown.id)?.series && <SeriesIcon />}
+                <SharedIcon ownerName={eventsById.get(shown.id)?.sharedBy ?? null} />
               </Box>
             )}
             datesSet={({ view: visible }) => {
@@ -364,7 +365,7 @@ export function EventCalendar({ events, view, firstDay, canRemind }: EventCalend
         )}
       </Paper>
 
-      {dialog && <EventFormDialog {...dialog} canRemind={canRemind} onClose={() => setDialog(null)} />}
+      {dialog && <EventDialog {...dialog} canRemind={canRemind} onClose={() => setDialog(null)} />}
 
       <Snackbar
         open={rescheduleError !== null}
