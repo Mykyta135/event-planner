@@ -54,6 +54,13 @@ Optional: without credentials the Google button is hidden. Create an OAuth clien
 application" in Google Cloud, add the redirect URI `http://localhost:3000/api/auth/callback/google` and
 set `AUTH_GOOGLE_ID` and `AUTH_GOOGLE_SECRET` in `.env`.
 
+### Email
+
+Optional: set `RESEND_API_KEY`, `EMAIL_FROM` and `APP_URL` together, or none of them; the app refuses
+to start with only some. Email goes through Resend's HTTP API. `EMAIL_FROM` must be on a domain
+verified in Resend (without one, Resend delivers only to the account owner's address). Links in emails
+are built on `APP_URL`, never on the request's Host header, which a client can forge.
+
 ## Scripts
 
 | Command          | What it does                                      |
@@ -74,7 +81,7 @@ src/
   features/
     auth/       schemas, server actions, user queries, forms
     events/     schemas, server actions, queries, calendar and list components
-  server/       env validation, database client, auth, tRPC setup
+  server/       env validation, database client, auth, tRPC setup, email, single-use tokens
   proxy.ts      sends guests to the sign-in page
 prisma/         schema, migrations, local seed
 tests/          shared test setup; tests sit next to the code they cover
@@ -100,7 +107,8 @@ tests/          shared test setup; tests sit next to the code they cover
 Vercel with Neon Postgres. The `vercel-build` script applies migrations before building, using
 `DATABASE_URL_UNPOOLED` when it is set. Only `main` is deployed. Production needs `DATABASE_URL`,
 `AUTH_SECRET` and, for Google sign-in, `AUTH_GOOGLE_ID` and `AUTH_GOOGLE_SECRET`, with
-`https://<domain>/api/auth/callback/google` added to the OAuth client.
+`https://<domain>/api/auth/callback/google` added to the OAuth client. Email needs `RESEND_API_KEY`,
+`EMAIL_FROM` and `APP_URL=https://<domain>`.
 
 ## Not done
 
