@@ -6,6 +6,7 @@ import { eventSelect } from '@/features/events/queries';
 import {
   createEventInputSchema,
   deleteEventInputSchema,
+  rescheduleEventInputSchema,
   updateEventInputSchema,
 } from '@/features/events/schemas';
 import { db } from '@/server/db';
@@ -47,6 +48,18 @@ export const updateEvent = createAction(
     refreshEventViews();
     return event;
   }),
+);
+
+export const rescheduleEvent = createAction(
+  protectedProcedure
+    .input(rescheduleEventInputSchema)
+    .mutation(async ({ ctx, input: { id, ...schedule } }) => {
+      const event = await db.event
+        .update({ where: { id, userId: ctx.userId }, data: schedule, select: eventSelect })
+        .catch(rethrowAsNotFound);
+      refreshEventViews();
+      return event;
+    }),
 );
 
 export const deleteEvent = createAction(

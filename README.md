@@ -17,6 +17,8 @@ Plan your events on a calendar or as a list, filter them by importance and searc
   (normal, important, critical). An event in progress stays among the upcoming ones until it ends.
 - Month, week and day calendar views, and a day-grouped, paginated list of upcoming and past events.
   The view and the shown date are in the URL, so a reload or a shared link opens the same period.
+- Drag an event in the calendar to move it, or its edge to change its length; if saving fails, it
+  goes back.
 - Importance filter and keyword search over title and description, kept in the URL.
 - Sign-in with email and password or with Google; every user sees only their own events.
 
@@ -95,7 +97,7 @@ Vercel with Neon Postgres. The `vercel-build` script applies migrations before b
 
 ## Not done
 
-- Recurring events, reminders, sharing, drag-and-drop.
+- Recurring events, reminders, sharing.
 - Multi-day all-day events: the form makes an all-day event one day long.
 - Email verification and password reset.
 - Sign-in rate limiting: on serverless it needs a shared store.

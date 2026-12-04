@@ -23,17 +23,28 @@ export const eventFormSchema = eventFieldsSchema.refine(
   END_AFTER_START,
 );
 
+type Schedule = { startsAt: Date; endsAt: Date | null; isAllDay: boolean };
+
 /** What is stored: an end, when there is one, is after the start, and every all-day event has one. */
-const eventInputSchema = eventFieldsSchema
-  .refine(({ startsAt, endsAt }) => endsAt === null || endsAt > startsAt, END_AFTER_START)
-  .refine(({ isAllDay, endsAt }) => !isAllDay || endsAt !== null, {
-    path: ['endsAt'],
-    message: 'An all-day event needs an end',
-  });
+function withValidSchedule<T extends z.ZodType<Schedule>>(schema: T): T {
+  return schema
+    .refine(({ startsAt, endsAt }) => endsAt === null || endsAt > startsAt, END_AFTER_START)
+    .refine(({ isAllDay, endsAt }) => !isAllDay || endsAt !== null, {
+      path: ['endsAt'],
+      message: 'An all-day event needs an end',
+    });
+}
+
+const eventInputSchema = withValidSchedule(eventFieldsSchema);
 
 export const createEventInputSchema = eventInputSchema;
 
-export const updateEventInputSchema = eventInputSchema.and(z.object({ id: z.uuid() }));
+export const updateEventInputSchema = withValidSchedule(eventFieldsSchema.extend({ id: z.uuid() }));
+
+/** A drag in the calendar changes only when the event happens. */
+export const rescheduleEventInputSchema = withValidSchedule(
+  eventFieldsSchema.pick({ startsAt: true, endsAt: true, isAllDay: true }).extend({ id: z.uuid() }),
+);
 
 export const deleteEventInputSchema = z.object({ id: z.uuid() });
 
