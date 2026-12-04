@@ -10,8 +10,9 @@
     "dev": "next dev",
     "build": "next build",
     "start": "next start",
-    "lint": "eslint --max-warnings 0",
+    "lint": "next typegen && eslint --max-warnings 0",
     "typecheck": "next typegen && tsc --noEmit",
+    "test": "vitest run",
     "format": "prettier --write .",
     "format:check": "prettier --check .",
     "db:migrate": "prisma migrate dev",
@@ -23,14 +24,21 @@
     "@emotion/cache": "^11.14.0",
     "@emotion/react": "^11.14.0",
     "@emotion/styled": "^11.14.1",
+    "@hookform/resolvers": "^7.0.10",
     "@mui/icons-material": "^9.6.0",
     "@mui/material": "^9.6.0",
     "@mui/material-nextjs": "^9.6.0",
+    "@node-rs/argon2": "^2.2.2",
     "@prisma/adapter-pg": "7.10.1",
     "@prisma/client": "7.10.1",
+    "@trpc/client": "^11.36.3",
+    "@trpc/next": "^11.36.3",
+    "@trpc/server": "^11.36.3",
     "next": "16.5.0",
+    "next-auth": "5.0.0-beta.32",
     "react": "19.3.1",
     "react-dom": "19.3.1",
+    "react-hook-form": "^7.92.0",
     "server-only": "^0.0.1",
     "zod": "^4.6.7"
   },
@@ -49,7 +57,8 @@
     "prettier": "^3.10.2",
     "prisma": "7.10.1",
     "typescript": "^5",
-    "typescript-eslint": "^8.74.0"
+    "typescript-eslint": "^8.74.0",
+    "vitest": "^5.1.2"
   },
   "lint-staged": {
     "*.{ts,tsx,mjs}": [

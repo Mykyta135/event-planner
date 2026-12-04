@@ -1,6 +1,7 @@
 'use client';
 
 import { createTheme } from '@mui/material/styles';
+import NextLink from 'next/link';
 
 // The one place colours are defined. Importance levels reuse the semantic palette
 // (normal → info, important → warning, critical → error), so every view reads the same tokens.
@@ -28,6 +29,9 @@ export const theme = createTheme({
   },
   components: {
     MuiButton: { defaultProps: { disableElevation: true } },
+    // Client-side navigation for every MUI link. Set here because server components can't pass
+    // the NextLink function to MUI's client components as a `component` prop.
+    MuiLink: { defaultProps: { component: NextLink } },
     MuiAppBar: {
       defaultProps: { elevation: 0, color: 'inherit' },
       styleOverrides: {

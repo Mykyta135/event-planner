@@ -1,0 +1,59 @@
+import 'server-only';
+import { hash, verify } from '@node-rs/argon2';
+import { type Prisma } from '@/generated/prisma/client';
+import { db } from '@/server/db';
+
+// Everything a session may carry; passwordHash is deliberately absent.
+const sessionUserSelect = {
+  id: true,
+  name: true,
+  email: true,
+  image: true,
+} satisfies Prisma.UserSelect;
+
+export type SessionUser = Prisma.UserGetPayload<{ select: typeof sessionUserSelect }>;
+
+// A real argon2id hash (default parameters) of a throwaway string. Unknown emails and Google-only
+// accounts are verified against it, so the response time doesn't reveal which emails exist.
+const TIMING_EQUALISER_HASH =
+  '$argon2id$v=19$m=19456,t=2,p=1$LdxGg45XO4XPshh0Rwh+iw$TVyM9MOgxgweYT2ZgtXl/KR0wDoDPGmOcP72ZDGUTpo';
+
+export async function findUserByCredentials(email: string, password: string): Promise<SessionUser | null> {
+  const user = await db.user.findUnique({
+    where: { email },
+    select: { ...sessionUserSelect, passwordHash: true },
+  });
+  const isPasswordValid = await verify(user?.passwordHash ?? TIMING_EQUALISER_HASH, password);
+  if (!user?.passwordHash || !isPasswordValid) return null;
+
+  return { id: user.id, name: user.name, email: user.email, image: user.image };
+}
+
+/** Throws Prisma P2002 when the email is taken; the caller turns it into CONFLICT. */
+export async function createUser(input: {
+  name: string;
+  email: string;
+  password: string;
+}): Promise<SessionUser> {
+  return db.user.create({
+    data: { name: input.name, email: input.email, passwordHash: await hash(input.password) },
+    select: sessionUserSelect,
+  });
+}
+
+/**
+ * Called only for emails Google has verified, so an existing password account with the same
+ * email is the same person and signs in to it.
+ */
+export async function upsertGoogleUser(profile: {
+  email: string;
+  name: string;
+  image: string | null;
+}): Promise<SessionUser> {
+  return db.user.upsert({
+    where: { email: profile.email },
+    create: profile,
+    update: {},
+    select: sessionUserSelect,
+  });
+}

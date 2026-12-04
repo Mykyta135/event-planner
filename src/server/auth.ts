@@ -1,0 +1,65 @@
+import 'server-only';
+import NextAuth, { CredentialsSignin } from 'next-auth';
+import Credentials from 'next-auth/providers/credentials';
+import Google from 'next-auth/providers/google';
+import { loginSchema } from '@/features/auth/schemas';
+import { findUserByCredentials, upsertGoogleUser } from '@/features/auth/users';
+import { env } from '@/server/env';
+
+export const isGoogleEnabled = Boolean(env.AUTH_GOOGLE_ID && env.AUTH_GOOGLE_SECRET);
+
+export const { handlers, auth, signIn, signOut } = NextAuth({
+  secret: env.AUTH_SECRET,
+  session: { strategy: 'jwt' },
+  pages: { signIn: '/login', error: '/login' },
+  logger: {
+    // A wrong password is an expected outcome, not a server error worth a stack trace.
+    error(error) {
+      if (!(error instanceof CredentialsSignin)) console.error(error);
+    },
+  },
+  providers: [
+    Credentials({
+      credentials: { email: {}, password: {} },
+      async authorize(credentials) {
+        const parsed = loginSchema.safeParse(credentials);
+        if (!parsed.success) return null;
+        return findUserByCredentials(parsed.data.email, parsed.data.password);
+      },
+    }),
+    ...(isGoogleEnabled
+      ? [Google({ clientId: env.AUTH_GOOGLE_ID, clientSecret: env.AUTH_GOOGLE_SECRET })]
+      : []),
+  ],
+  callbacks: {
+    // An unverified Google email could belong to someone else's password account.
+    signIn({ account, profile }) {
+      if (account?.provider !== 'google') return true;
+      return profile?.email_verified === true && Boolean(profile.email);
+    },
+    // Runs with `account` only at sign-in. Credentials users already carry our id in `sub`;
+    // Google users carry Google's id, so it is swapped for ours after the upsert.
+    async jwt({ token, account, profile }) {
+      if (account?.provider === 'google' && profile?.email) {
+        const user = await upsertGoogleUser({
+          email: profile.email.toLowerCase(),
+          name: (profile.name ?? profile.email).slice(0, 100),
+          image: typeof profile.picture === 'string' ? profile.picture.slice(0, 2048) : null,
+        });
+        token.sub = user.id;
+      }
+      return token;
+    },
+    session({ session, token }) {
+      if (token.sub) session.user.id = token.sub;
+      return session;
+    },
+    // Used only by the proxy, as an optimistic check: every procedure verifies the session again.
+    authorized({ request, auth: session }) {
+      if (session?.user) return true;
+      const loginUrl = new URL('/login', request.nextUrl);
+      loginUrl.searchParams.set('next', `${request.nextUrl.pathname}${request.nextUrl.search}`);
+      return Response.redirect(loginUrl);
+    },
+  },
+});

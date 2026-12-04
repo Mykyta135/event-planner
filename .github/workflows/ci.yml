@@ -11,9 +11,27 @@ concurrency:
 
 jobs:
   verify:
-    name: Format, lint, typecheck, build
+    name: Format, lint, typecheck, test, build
     runs-on: ubuntu-latest
     timeout-minutes: 15
+
+    services:
+      postgres:
+        image: postgres:17-alpine
+        env:
+          POSTGRES_USER: planner
+          POSTGRES_PASSWORD: planner
+          POSTGRES_DB: planner_test
+        ports: ['5432:5432']
+        options: >-
+          --health-cmd "pg_isready -U planner -d planner_test"
+          --health-interval 5s --health-timeout 3s --health-retries 10
+
+    # CI-only values: the build loads the env schema, tests use their own database.
+    env:
+      DATABASE_URL: postgresql://planner:planner@localhost:5432/planner_test
+      TEST_DATABASE_URL: postgresql://planner:planner@localhost:5432/planner_test
+      AUTH_SECRET: ci-only-secret-for-the-build-step-000000
 
     steps:
       - uses: actions/checkout@v7
@@ -27,4 +45,5 @@ jobs:
       - run: pnpm format:check
       - run: pnpm lint
       - run: pnpm typecheck
+      - run: pnpm test
       - run: pnpm build
