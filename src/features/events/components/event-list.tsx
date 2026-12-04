@@ -12,7 +12,6 @@ import ListItemButton from '@mui/material/ListItemButton';
 import ListItemText from '@mui/material/ListItemText';
 import Pagination from '@mui/material/Pagination';
 import Paper from '@mui/material/Paper';
-import Skeleton from '@mui/material/Skeleton';
 import Stack from '@mui/material/Stack';
 import { svgIconClasses } from '@mui/material/SvgIcon';
 import ToggleButton from '@mui/material/ToggleButton';
@@ -21,12 +20,14 @@ import Typography from '@mui/material/Typography';
 import { format, isSameDay, isThisYear, isToday, isTomorrow, isYesterday, startOfDay } from 'date-fns';
 import { useQueryStates } from 'nuqs';
 import { useMemo, useState, useTransition } from 'react';
+import { MessageCard } from '@/components/message-card';
 import { EventFilters } from '@/features/events/components/event-filters';
 import {
   EventFormDialog,
   type EventFormTarget,
   nextFullHour,
 } from '@/features/events/components/event-form-dialog';
+import { EventDaysSkeleton } from '@/features/events/components/event-skeletons';
 import { ImportanceChip } from '@/features/events/components/importance-chip';
 import { ImportanceMark } from '@/features/events/components/importance-mark';
 import type { EventItem, EventsPage } from '@/features/events/queries';
@@ -105,11 +106,7 @@ export function EventList({ events, page, pageCount, period }: EventListProps) {
           <LinearProgress sx={{ position: 'absolute', inset: '0 0 auto', zIndex: 1, borderRadius: 1 }} />
         )}
         {!isBrowser ? (
-          <Stack spacing={3}>
-            {[0, 1].map((index) => (
-              <Skeleton key={index} variant="rounded" height={140} />
-            ))}
-          </Stack>
+          <EventDaysSkeleton />
         ) : events.length === 0 ? (
           <EmptyState
             hasFilters={hasFilters}
@@ -220,25 +217,23 @@ function EmptyState({ hasFilters, period, onClearFilters, onCreate }: EmptyState
       : ['No past events', 'Events move here once their start time has passed.'];
 
   return (
-    <Paper variant="outlined" sx={{ py: 6, px: 3 }}>
-      <Stack spacing={1} sx={{ alignItems: 'center', textAlign: 'center' }}>
-        <Icon sx={{ fontSize: 40, color: 'text.disabled' }} />
-        <Typography variant="h6" component="p">
-          {title}
-        </Typography>
-        <Typography color="text.secondary">{hint}</Typography>
-        {hasFilters ? (
-          <Button variant="outlined" onClick={onClearFilters} sx={{ mt: 1 }}>
+    <MessageCard
+      icon={Icon}
+      title={title}
+      hint={hint}
+      action={
+        hasFilters ? (
+          <Button variant="outlined" onClick={onClearFilters}>
             Clear filters
           </Button>
         ) : (
           period === 'upcoming' && (
-            <Button variant="outlined" startIcon={<AddIcon />} onClick={onCreate} sx={{ mt: 1 }}>
+            <Button variant="outlined" startIcon={<AddIcon />} onClick={onCreate}>
               New event
             </Button>
           )
-        )}
-      </Stack>
-    </Paper>
+        )
+      }
+    />
   );
 }

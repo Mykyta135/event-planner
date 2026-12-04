@@ -16,23 +16,24 @@ import Button from '@mui/material/Button';
 import IconButton from '@mui/material/IconButton';
 import LinearProgress from '@mui/material/LinearProgress';
 import Paper from '@mui/material/Paper';
-import Skeleton from '@mui/material/Skeleton';
 import Stack from '@mui/material/Stack';
 import { useTheme } from '@mui/material/styles';
 import Typography from '@mui/material/Typography';
 import useMediaQuery from '@mui/material/useMediaQuery';
-import { format, setHours } from 'date-fns';
-import { useQueryState } from 'nuqs';
+import { format, isSameMonth, setHours } from 'date-fns';
+import { useQueryState, useQueryStates } from 'nuqs';
 import { useMemo, useState, useTransition } from 'react';
+import { EmptyMonthNotice } from '@/features/events/components/empty-month-notice';
 import { EventFilters } from '@/features/events/components/event-filters';
 import {
   EventFormDialog,
   type EventFormTarget,
   nextFullHour,
 } from '@/features/events/components/event-form-dialog';
+import { CALENDAR_HEIGHT, CalendarGridSkeleton } from '@/features/events/components/event-skeletons';
 import { ImportanceMark } from '@/features/events/components/importance-mark';
 import type { EventItem } from '@/features/events/queries';
-import { parseAsMonth, toMonthParam } from '@/features/events/search-params';
+import { eventFilterParsers, parseAsMonth, toMonthParam } from '@/features/events/search-params';
 import { useIsBrowser } from '@/lib/use-is-browser';
 
 type EventCalendarProps = {
@@ -42,7 +43,6 @@ type EventCalendarProps = {
 };
 
 const DEFAULT_START_HOUR = 9;
-const CALENDAR_HEIGHT = 680;
 const DAY_CELL_CLASS = 'calendar-day';
 const EVENT_CLASS = 'calendar-event';
 
@@ -58,6 +58,11 @@ export function EventCalendar({ events, month }: EventCalendarProps) {
     parseAsMonth.withOptions({ shallow: false, history: 'replace', startTransition: startLoading }),
   );
   const isBrowser = useIsBrowser();
+  const [{ q, importance }, setFilters] = useQueryStates(eventFilterParsers, {
+    shallow: false,
+    history: 'replace',
+    startTransition: startLoading,
+  });
 
   const eventsById = useMemo(() => new Map(events.map((event) => [event.id, event])), [events]);
   const calendarEvents = useMemo(
@@ -70,6 +75,12 @@ export function EventCalendar({ events, month }: EventCalendarProps) {
     [events],
   );
   const shownMonthStart = controller.view?.currentStart;
+  // Judged only once the server has answered for the month on screen, or it would flash while paging.
+  const isMonthEmpty =
+    !isLoading &&
+    shownMonthStart !== undefined &&
+    toMonthParam(shownMonthStart) === month &&
+    !events.some((event) => isSameMonth(event.startsAt, shownMonthStart));
 
   return (
     <Stack spacing={2}>
@@ -108,6 +119,14 @@ export function EventCalendar({ events, month }: EventCalendarProps) {
       </Stack>
 
       <EventFilters startTransition={startLoading} />
+
+      {isMonthEmpty && (
+        <EmptyMonthNotice
+          monthName={format(shownMonthStart, 'MMMM')}
+          hasFilters={q !== '' || importance.length > 0}
+          onClearFilters={() => void setFilters({ q: null, importance: null })}
+        />
+      )}
 
       <Paper
         variant="outlined"
@@ -205,9 +224,7 @@ export function EventCalendar({ events, month }: EventCalendarProps) {
             }}
           />
         ) : (
-          <Box sx={{ p: 2 }}>
-            <Skeleton variant="rounded" height={CALENDAR_HEIGHT - 32} />
-          </Box>
+          <CalendarGridSkeleton />
         )}
       </Paper>
 
