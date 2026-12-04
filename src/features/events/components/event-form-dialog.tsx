@@ -16,6 +16,7 @@ import useMediaQuery from '@mui/material/useMediaQuery';
 import { AdapterDateFns } from '@mui/x-date-pickers/AdapterDateFns';
 import { DateTimePicker } from '@mui/x-date-pickers/DateTimePicker';
 import { LocalizationProvider } from '@mui/x-date-pickers/LocalizationProvider';
+import { addHours, startOfHour } from 'date-fns';
 import { useState } from 'react';
 import { Controller, useForm } from 'react-hook-form';
 import { FormTextField } from '@/components/form-text-field';
@@ -25,9 +26,15 @@ import { IMPORTANCE_DISPLAY, IMPORTANCE_LEVELS } from '@/features/events/importa
 import type { EventItem } from '@/features/events/queries';
 import { eventFormSchema, type EventFormValues } from '@/features/events/schemas';
 
-type EventFormDialogProps =
-  | { event: EventItem; startsAt?: never; onClose: () => void }
-  | { event?: never; startsAt: Date; onClose: () => void };
+/** What the dialog opens on: an event to edit, or the start time of a new one. */
+export type EventFormTarget = { event: EventItem; startsAt?: never } | { event?: never; startsAt: Date };
+
+type EventFormDialogProps = EventFormTarget & { onClose: () => void };
+
+/** The default start for a new event created without a date: the next full hour. */
+export function nextFullHour(): Date {
+  return addHours(startOfHour(new Date()), 1);
+}
 
 /** Creates an event at `startsAt`, or edits (and deletes) `event`. Mounted only while open. */
 export function EventFormDialog({ event, startsAt, onClose }: EventFormDialogProps) {
