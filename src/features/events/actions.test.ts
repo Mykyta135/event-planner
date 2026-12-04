@@ -12,6 +12,8 @@ const input = {
   title: 'Dentist',
   description: '',
   startsAt: new Date('2026-12-10T09:30:00Z'),
+  endsAt: null,
+  isAllDay: false,
   importance: 'IMPORTANT' as const,
 };
 
@@ -45,6 +47,30 @@ describe('createEvent', () => {
     auth.mockResolvedValue(null);
 
     expect(await createEvent(input)).toMatchObject({ error: { data: { code: 'UNAUTHORIZED' } } });
+    expect(await db.event.count()).toBe(0);
+  });
+
+  it('stores an end time and an all-day event', async () => {
+    const endsAt = new Date('2026-12-10T11:00:00Z');
+    const allDay = { startsAt: new Date('2026-12-11T00:00:00Z'), endsAt: new Date('2026-12-12T00:00:00Z') };
+
+    await createEvent({ ...input, endsAt });
+    await createEvent({ ...input, title: 'Holiday', ...allDay, isAllDay: true });
+
+    expect(await db.event.findMany({ orderBy: { startsAt: 'asc' } })).toMatchObject([
+      { endsAt, isAllDay: false },
+      { title: 'Holiday', ...allDay, isAllDay: true },
+    ]);
+  });
+
+  it.each([
+    ['an end before the start', { endsAt: new Date('2026-12-10T09:00:00Z') }],
+    ['an end equal to the start', { endsAt: input.startsAt }],
+    ['an all-day event without an end', { isAllDay: true }],
+  ])('returns BAD_REQUEST for %s and creates nothing', async (_, fields) => {
+    const response = await createEvent({ ...input, ...fields });
+
+    expect(response).toMatchObject({ error: { data: { code: 'BAD_REQUEST' } } });
     expect(await db.event.count()).toBe(0);
   });
 });

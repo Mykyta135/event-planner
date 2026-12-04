@@ -13,8 +13,8 @@ Plan your events on a calendar or as a list, filter them by importance and searc
 
 ## Features
 
-- Create, edit and delete events: title, date and time, description, importance (normal, important,
-  critical).
+- Create, edit and delete events: title, start and optional end, or all day, description, importance
+  (normal, important, critical). An event in progress stays among the upcoming ones until it ends.
 - Month, week and day calendar views, and a day-grouped, paginated list of upcoming and past events.
   The view and the shown date are in the URL, so a reload or a shared link opens the same period.
 - Importance filter and keyword search over title and description, kept in the URL.
@@ -95,7 +95,8 @@ Vercel with Neon Postgres. The `vercel-build` script applies migrations before b
 
 ## Not done
 
-- Recurring events, end time or duration, all-day events, reminders, sharing, drag-and-drop.
+- Recurring events, reminders, sharing, drag-and-drop.
+- Multi-day all-day events: the form makes an all-day event one day long.
 - Email verification and password reset.
 - Sign-in rate limiting: on serverless it needs a shared store.
 - Account deletion.

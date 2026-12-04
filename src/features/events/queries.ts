@@ -10,6 +10,8 @@ export const eventSelect = {
   title: true,
   description: true,
   startsAt: true,
+  endsAt: true,
+  isAllDay: true,
   importance: true,
 } satisfies Prisma.EventSelect;
 
@@ -27,6 +29,16 @@ export const EVENTS_PER_PAGE = 20;
 // Postgres's default LIKE escape character.
 function escapeLikePattern(text: string): string {
   return text.replace(/[\\%_]/g, '\\$&');
+}
+
+/** Events whose end (or start, when there is no end) is at or after `moment`. */
+function endingAtOrAfter(moment: Date): Prisma.EventWhereInput {
+  return { OR: [{ endsAt: { gte: moment } }, { endsAt: null, startsAt: { gte: moment } }] };
+}
+
+/** Events whose end (or start, when there is no end) is before `moment`. */
+function endedBefore(moment: Date): Prisma.EventWhereInput {
+  return { OR: [{ endsAt: { lt: moment } }, { endsAt: null, startsAt: { lt: moment } }] };
 }
 
 function matchingFilters({ q, importance }: EventFilters): Prisma.EventWhereInput {
@@ -57,7 +69,9 @@ export async function listEventsInRange(
   const to = addDays(end, RANGE_PADDING_DAYS[view]);
 
   return db.event.findMany({
-    where: { userId, startsAt: { gte: from, lt: to }, ...matchingFilters(filters) },
+    // Overlaps the range: starts before it ends and ends after it starts. AND, because both this and
+    // the keyword filter are ORs.
+    where: { userId, startsAt: { lt: to }, AND: [endingAtOrAfter(from), matchingFilters(filters)] },
     orderBy: { startsAt: 'asc' },
     take: MAX_EVENTS_IN_RANGE,
     select: eventSelect,
@@ -75,10 +89,10 @@ export type EventsPage = { events: EventItem[]; page: number; pageCount: number 
 export async function listEventsPage({ period, page, ...filters }: EventsPageRequest): Promise<EventsPage> {
   const userId = await requireUserId();
   const now = new Date();
+  // An event that has started but not ended is still upcoming, at the top of the list.
   const where: Prisma.EventWhereInput = {
     userId,
-    startsAt: period === 'upcoming' ? { gte: now } : { lt: now },
-    ...matchingFilters(filters),
+    AND: [period === 'upcoming' ? endingAtOrAfter(now) : endedBefore(now), matchingFilters(filters)],
   };
 
   const pageCount = Math.ceil((await db.event.count({ where })) / EVENTS_PER_PAGE);
