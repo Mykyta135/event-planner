@@ -147,12 +147,15 @@ CI runs the format check, lint, typecheck, tests and build on every pull request
 
 ```
 src/
-  app/          routes: (auth) sign-in and registration, (app) calendar and list, api/cron reminders
+  app/          routes: (auth) sign-in, registration, forgot and reset password; (app) calendar and
+                list; verify-email, privacy; api/auth (Auth.js), api/cron/reminders
   features/
-    auth/       schemas, server actions, user queries, forms
-    events/     schemas, server actions, queries, calendar and list components
-  server/       env validation, database client, auth, tRPC setup, email, single-use tokens
-  proxy.ts      sends guests to the sign-in page
+    auth/       schemas, server actions, users, password reset, email verification, forms
+    events/     schemas, server actions, queries, repeat rules, sharing, reminders, calendar and
+                list components
+  server/       env validation, database client, auth, tRPC setup, rate limits, email, single-use
+                tokens
+  proxy.ts      per-request CSP nonce on every page; sends guests to the sign-in page
 prisma/         schema, migrations, local seed
 tests/          shared test setup; tests sit next to the code they cover
 ```
@@ -201,7 +204,12 @@ tab to check it. GitHub can start scheduled runs some minutes late, so a reminde
   sends refused and retried.
 - Shared editing, sharing with groups or by link, and telling the recipient by email. Reminders go
   to the owner only, never to recipients. The owner's calendar doesn't mark which of their events
-  are shared; the share dialog lists it.
+  are shared; the share dialog lists it. A recipient removing an event shared for a whole series
+  removes only that one occurrence.
+- The live demo has no verified email domain in Resend, so its emails (reset, verification,
+  reminders) reach only the Resend account owner's address.
+- The interface is in English only.
+- Two-factor sign-in, and cleanup of accounts that never verify their email.
 - Open-ended series, rules like "every second Tuesday" or "weekdays only", and "this and following
   events" edits.
 - Multi-day all-day events: the form makes an all-day event one day long.
