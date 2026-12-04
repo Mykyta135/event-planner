@@ -37,6 +37,10 @@ Plan your events on a calendar or as a list, filter them by importance and searc
 - Email verification (when email is configured): registration sends a single-use link valid for 24
   hours, and a password reset verifies the address too. Unverified users can use the app; a banner
   offers to resend the link, 3 times an hour.
+- Email reminders (when email and the scheduler are configured): 10 minutes, 1 hour or 1 day before
+  an event, also for each event of a series. Moving an event or changing its reminder sends it
+  again; a reminder that couldn't go out by an hour after the start is dropped. A failed send is
+  retried on the next two runs.
 
 ## Stack
 
@@ -72,6 +76,22 @@ to start with only some. Email goes through Resend's HTTP API. `EMAIL_FROM` must
 verified in Resend (without one, Resend delivers only to the account owner's address). Links in emails
 are built on `APP_URL`, never on the request's Host header, which a client can forge.
 
+### Reminders
+
+Optional, and needs email: set `CRON_SECRET` (at least 32 characters, `openssl rand -base64 33`).
+Without it, or without email, the "Remind me" field is hidden and `/api/cron/reminders` answers 404.
+The endpoint sends the reminders that are due when it is called with
+`Authorization: Bearer <CRON_SECRET>`, and answers with counts (`sent`, `failed`, `deferred`).
+Locally, call it by hand:
+
+```bash
+curl -H "Authorization: Bearer $CRON_SECRET" http://localhost:3000/api/cron/reminders
+```
+
+Each run claims up to 100 due reminders in one conditional `UPDATE`, so overlapping runs never send
+one twice. A run that stops before sending loses its claimed reminders rather than sending them
+twice; a failed send goes back to the queue, three attempts in all.
+
 ## Scripts
 
 | Command          | What it does                                      |
@@ -88,7 +108,7 @@ CI runs the format check, lint, typecheck, tests and build on every pull request
 
 ```
 src/
-  app/          routes: (auth) sign-in and registration, (app) calendar and list
+  app/          routes: (auth) sign-in and registration, (app) calendar and list, api/cron reminders
   features/
     auth/       schemas, server actions, user queries, forms
     events/     schemas, server actions, queries, calendar and list components
@@ -126,9 +146,18 @@ Vercel with Neon Postgres. The `vercel-build` script applies migrations before b
 `https://<domain>/api/auth/callback/google` added to the OAuth client. Email needs `RESEND_API_KEY`,
 `EMAIL_FROM` and `APP_URL=https://<domain>`.
 
+Reminders run from the GitHub Actions workflow `.github/workflows/reminders.yml` every 10 minutes
+(Vercel's Hobby plan allows a cron job once a day). Set `CRON_SECRET` in the Vercel project's
+environment variables and, with the same value, as the repository's Actions secret `CRON_SECRET`;
+set the repository variable `APP_URL=https://<domain>`. Run the workflow by hand from the Actions
+tab to check it. GitHub can start scheduled runs some minutes late, so a reminder may arrive late too.
+
 ## Not done
 
-- Reminders, sharing.
+- Sharing.
+- Reminders by email only, one per event, and they give the time in UTC: the server doesn't know
+  the user's time zone. Resend's rate limit isn't paced, so a run with many due reminders can see
+  sends refused and retried.
 - Open-ended series, rules like "every second Tuesday" or "weekdays only", and "this and following
   events" edits.
 - Multi-day all-day events: the form makes an all-day event one day long.
