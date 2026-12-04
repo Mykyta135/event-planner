@@ -26,7 +26,13 @@ export function VerifyEmailBanner({ email }: { email: string }) {
       severity={notice?.severity ?? 'info'}
       sx={{ borderRadius: 0 }}
       action={
-        <Button color="inherit" size="small" onClick={resend} loading={isSending}>
+        <Button
+          color="inherit"
+          size="small"
+          onClick={resend}
+          loading={isSending}
+          sx={{ whiteSpace: 'nowrap' }}
+        >
           Resend link
         </Button>
       }
