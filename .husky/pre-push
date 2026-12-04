@@ -1,0 +1,2 @@
+# Type errors span files, so lint-staged can't catch them; check the whole project before it leaves the machine.
+pnpm typecheck

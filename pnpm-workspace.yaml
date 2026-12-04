@@ -1,0 +1,9 @@
+ignoredBuiltDependencies:
+  - sharp
+  - unrs-resolver
+
+peerDependencyRules:
+  # eslint-config-next 16.5 ships ESLint 10, but its import, jsx-a11y and react plugins still declare
+  # peer ranges up to ESLint 9. They run fine on 10; drop this once the plugins catch up.
+  allowedVersions:
+    eslint: '10'
