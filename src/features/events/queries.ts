@@ -1,4 +1,5 @@
 import 'server-only';
+import { addDays, calendarPeriod, type CalendarView } from '@/features/events/calendar-period';
 import type { EventFilters, EventPeriod } from '@/features/events/search-params';
 import { type Prisma } from '@/generated/prisma/client';
 import { db } from '@/server/db';
@@ -14,10 +15,10 @@ export const eventSelect = {
 
 export type EventItem = Prisma.EventGetPayload<{ select: typeof eventSelect }>;
 
-// The month is read in UTC, but the browser shows it in its own time zone and the grid shows up to
-// six days of the neighbouring months. A week either side covers both.
-const RANGE_PADDING_DAYS = 7;
-// A month is bounded by dates, not by count; this stops one account from pulling an unbounded list.
+// The period is read in UTC, but the browser shows it in its own time zone: a day either side covers
+// any offset. The month grid also shows up to six days of the neighbouring months, so it takes a week.
+const RANGE_PADDING_DAYS: Record<CalendarView, number> = { month: 7, week: 1, day: 1 };
+// A period is bounded by dates, not by count; this stops one account from pulling an unbounded list.
 const MAX_EVENTS_IN_RANGE = 500;
 
 export const EVENTS_PER_PAGE = 20;
@@ -41,13 +42,19 @@ function matchingFilters({ q, importance }: EventFilters): Prisma.EventWhereInpu
   };
 }
 
-/** The signed-in user's events around a `yyyy-MM` month that match the filters, oldest first. */
-export async function listEventsAroundMonth(month: string, filters: EventFilters): Promise<EventItem[]> {
+/**
+ * The signed-in user's events that match the filters, oldest first, around the month, week or day
+ * that the calendar shows for `day` (`yyyy-MM-dd`).
+ */
+export async function listEventsInRange(
+  view: CalendarView,
+  day: string,
+  filters: EventFilters,
+): Promise<EventItem[]> {
   const userId = await requireUserId();
-  const from = new Date(`${month}-01T00:00:00Z`);
-  from.setUTCDate(from.getUTCDate() - RANGE_PADDING_DAYS);
-  const to = new Date(`${month}-01T00:00:00Z`);
-  to.setUTCMonth(to.getUTCMonth() + 1, 1 + RANGE_PADDING_DAYS);
+  const { start, end } = calendarPeriod(view, day);
+  const from = addDays(start, -RANGE_PADDING_DAYS[view]);
+  const to = addDays(end, RANGE_PADDING_DAYS[view]);
 
   return db.event.findMany({
     where: { userId, startsAt: { gte: from, lt: to }, ...matchingFilters(filters) },

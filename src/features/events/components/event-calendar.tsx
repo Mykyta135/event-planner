@@ -8,6 +8,7 @@ import FullCalendar, { type EventInput, useCalendarController } from '@fullcalen
 import dayGridPlugin from '@fullcalendar/react/daygrid';
 import interactionPlugin from '@fullcalendar/react/interaction';
 import breezyThemePlugin from '@fullcalendar/react/themes/breezy';
+import timeGridPlugin from '@fullcalendar/react/timegrid';
 import AddIcon from '@mui/icons-material/Add';
 import ChevronLeftIcon from '@mui/icons-material/ChevronLeft';
 import ChevronRightIcon from '@mui/icons-material/ChevronRight';
@@ -18,12 +19,15 @@ import LinearProgress from '@mui/material/LinearProgress';
 import Paper from '@mui/material/Paper';
 import Stack from '@mui/material/Stack';
 import { useTheme } from '@mui/material/styles';
+import ToggleButton from '@mui/material/ToggleButton';
+import ToggleButtonGroup from '@mui/material/ToggleButtonGroup';
 import Typography from '@mui/material/Typography';
 import useMediaQuery from '@mui/material/useMediaQuery';
-import { format, isSameMonth, setHours } from 'date-fns';
-import { useQueryState, useQueryStates } from 'nuqs';
+import { format, isSameMonth, isSameYear, setHours, subDays } from 'date-fns';
+import { useQueryStates } from 'nuqs';
 import { useMemo, useState, useTransition } from 'react';
-import { EmptyMonthNotice } from '@/features/events/components/empty-month-notice';
+import { CALENDAR_VIEWS, type CalendarView } from '@/features/events/calendar-period';
+import { EmptyPeriodNotice } from '@/features/events/components/empty-period-notice';
 import { EventFilters } from '@/features/events/components/event-filters';
 import {
   EventFormDialog,
@@ -33,29 +37,75 @@ import {
 import { CALENDAR_HEIGHT, CalendarGridSkeleton } from '@/features/events/components/event-skeletons';
 import { ImportanceMark } from '@/features/events/components/importance-mark';
 import type { EventItem } from '@/features/events/queries';
-import { eventFilterParsers, parseAsMonth, toMonthParam } from '@/features/events/search-params';
+import { calendarSearchParams, eventFilterParsers, toDayParam } from '@/features/events/search-params';
 import { useIsBrowser } from '@/lib/use-is-browser';
 
 type EventCalendarProps = {
   events: EventItem[];
-  /** `yyyy-MM`, the month the server loaded events for. */
-  month: string;
+  /** The view and the first day (`yyyy-MM-dd`) of the period the server loaded events for. */
+  view: CalendarView;
+  firstDay: string;
 };
+
+const FULLCALENDAR_VIEWS = {
+  month: 'dayGridMonth',
+  week: 'timeGridWeek',
+  day: 'timeGridDay',
+} satisfies Record<CalendarView, string>;
+
+const VIEW_LABELS: Record<CalendarView, string> = { month: 'Month', week: 'Week', day: 'Day' };
+
+function toCalendarView(fullCalendarView: string): CalendarView {
+  return CALENDAR_VIEWS.find((view) => FULLCALENDAR_VIEWS[view] === fullCalendarView) ?? 'month';
+}
+
+type PeriodTitle = {
+  /** The bold part of the heading: "December", "6–12 December", "Friday 4 December". */
+  name: string;
+  year: string;
+  /** The period inside a sentence: "in December", "in the week of 6 December", "on 4 December". */
+  inSentence: string;
+};
+
+/** `end` is exclusive, as FullCalendar reports it. */
+function periodTitle(view: CalendarView, start: Date, end: Date): PeriodTitle {
+  const last = subDays(end, 1);
+  const year = format(last, 'yyyy');
+  switch (view) {
+    case 'month':
+      return { name: format(start, 'MMMM'), year, inSentence: `in ${format(start, 'MMMM')}` };
+    case 'week': {
+      // "6–12 December", but "29 November – 5 December": a bare dash would bind "November–5".
+      const name = isSameMonth(start, last)
+        ? `${format(start, 'd')}–${format(last, 'd MMMM')}`
+        : `${format(start, isSameYear(start, last) ? 'd MMMM' : 'd MMMM yyyy')} – ${format(last, 'd MMMM')}`;
+      return {
+        name,
+        year,
+        inSentence: `in the week of ${format(start, 'd MMMM')}`,
+      };
+    }
+    case 'day':
+      return { name: format(start, 'EEEE d MMMM'), year, inSentence: `on ${format(start, 'd MMMM')}` };
+  }
+}
 
 const DEFAULT_START_HOUR = 9;
 const DAY_CELL_CLASS = 'calendar-day';
 const EVENT_CLASS = 'calendar-event';
+const TIME_GRID_EVENT_CLASS = 'calendar-timed-event';
+const TIME_FORMAT = { hour: '2-digit', minute: '2-digit', hour12: false } as const;
 
-export function EventCalendar({ events, month }: EventCalendarProps) {
+export function EventCalendar({ events, view, firstDay }: EventCalendarProps) {
   const controller = useCalendarController();
   // A phone-width day cell fits about eight characters; the title matters more than the time.
   const isCompact = useMediaQuery(useTheme().breakpoints.down('sm'));
   const [dialog, setDialog] = useState<EventFormTarget | null>(null);
   const [isLoading, startLoading] = useTransition();
   // Replace, not push: the back button would change the URL but not the calendar.
-  const [, setMonth] = useQueryState(
-    'month',
-    parseAsMonth.withOptions({ shallow: false, history: 'replace', startTransition: startLoading }),
+  const [, setPeriod] = useQueryStates(
+    { view: calendarSearchParams.view, date: calendarSearchParams.date },
+    { shallow: false, history: 'replace', startTransition: startLoading },
   );
   const isBrowser = useIsBrowser();
   const [{ q, importance }, setFilters] = useQueryStates(eventFilterParsers, {
@@ -74,41 +124,60 @@ export function EventCalendar({ events, month }: EventCalendarProps) {
       })),
     [events],
   );
-  const shownMonthStart = controller.view?.currentStart;
-  // Judged only once the server has answered for the month on screen, or it would flash while paging.
-  const isMonthEmpty =
+  const shown = controller.view;
+  const shownView = shown ? toCalendarView(shown.type) : view;
+  const title = shown && periodTitle(shownView, shown.currentStart, shown.currentEnd);
+  // Judged only once the server has answered for the period on screen, or it would flash while paging.
+  const isPeriodEmpty =
     !isLoading &&
-    shownMonthStart !== undefined &&
-    toMonthParam(shownMonthStart) === month &&
-    !events.some((event) => isSameMonth(event.startsAt, shownMonthStart));
+    shown !== undefined &&
+    shownView === view &&
+    toDayParam(shown.currentStart) === firstDay &&
+    !events.some((event) => event.startsAt >= shown.currentStart && event.startsAt < shown.currentEnd);
 
   return (
     <Stack spacing={2}>
       <Stack direction="row" sx={{ alignItems: 'center', flexWrap: 'wrap', gap: 1 }}>
         <Typography variant="h5" component="h1" sx={{ flexGrow: 1, minWidth: 'max-content' }}>
-          {shownMonthStart ? (
+          {title ? (
             <>
-              {format(shownMonthStart, 'MMMM')}{' '}
+              {title.name}{' '}
               <Box component="span" sx={{ fontWeight: 300, color: 'text.secondary' }}>
-                {format(shownMonthStart, 'yyyy')}
+                {title.year}
               </Box>
             </>
           ) : (
-            // Holds the line height until the calendar reports its month.
+            // Holds the line height until the calendar reports its period.
             ' '
           )}
         </Typography>
         <Stack direction="row" sx={{ alignItems: 'center', gap: 0.5 }}>
-          <IconButton aria-label="Previous month" onClick={() => controller.prev()}>
+          <IconButton aria-label={`Previous ${shownView}`} onClick={() => controller.prev()}>
             <ChevronLeftIcon />
           </IconButton>
           <Button color="inherit" variant="outlined" onClick={() => controller.today()}>
             Today
           </Button>
-          <IconButton aria-label="Next month" onClick={() => controller.next()}>
+          <IconButton aria-label={`Next ${shownView}`} onClick={() => controller.next()}>
             <ChevronRightIcon />
           </IconButton>
         </Stack>
+        <ToggleButtonGroup
+          exclusive
+          size="small"
+          aria-label="Calendar view"
+          value={shownView}
+          // Clicking the selected view again would clear it; one is always shown.
+          onChange={(_, value: CalendarView | null) => {
+            if (value) controller.changeView(FULLCALENDAR_VIEWS[value]);
+          }}
+        >
+          {CALENDAR_VIEWS.map((value) => (
+            <ToggleButton key={value} value={value} sx={{ px: 1.5 }}>
+              {VIEW_LABELS[value]}
+            </ToggleButton>
+          ))}
+        </ToggleButtonGroup>
         <Button
           variant="contained"
           startIcon={<AddIcon />}
@@ -120,9 +189,9 @@ export function EventCalendar({ events, month }: EventCalendarProps) {
 
       <EventFilters startTransition={startLoading} />
 
-      {isMonthEmpty && (
-        <EmptyMonthNotice
-          monthName={format(shownMonthStart, 'MMMM')}
+      {isPeriodEmpty && title && (
+        <EmptyPeriodNotice
+          period={title.inSentence}
           hasFilters={q !== '' || importance.length > 0}
           onClearFilters={() => void setFilters({ q: null, importance: null })}
         />
@@ -136,6 +205,12 @@ export function EventCalendar({ events, month }: EventCalendarProps) {
           [`& .${DAY_CELL_CLASS}`]: { position: 'relative', cursor: 'pointer' },
           // No fill: the event content draws importance as a marker, so only what matters is coloured.
           [`& .${EVENT_CLASS}`]: { backgroundColor: 'transparent', borderColor: 'transparent' },
+          // In a time grid the block's height is the event's length, so it needs a shape to show it.
+          [`& .${TIME_GRID_EVENT_CLASS}`]: {
+            backgroundColor: theme.alpha(theme.palette.primary.main, 0.1),
+            borderColor: 'transparent',
+            borderLeft: `3px solid ${theme.palette.primary.main}`,
+          },
           // Clicking a day creates an event there; on hover the day says so. Touch screens skip it.
           '@media (hover: hover)': {
             [`& .${DAY_CELL_CLASS}:hover`]: {
@@ -173,10 +248,21 @@ export function EventCalendar({ events, month }: EventCalendarProps) {
         {isBrowser ? (
           <FullCalendar
             controller={controller}
-            plugins={[dayGridPlugin, interactionPlugin, breezyThemePlugin]}
-            initialView="dayGridMonth"
-            initialDate={`${month}-01`}
+            plugins={[dayGridPlugin, timeGridPlugin, interactionPlugin, breezyThemePlugin]}
+            initialView={FULLCALENDAR_VIEWS[view]}
+            initialDate={firstDay}
             headerToolbar={false}
+            // Events have only a start for now, so the all-day row would always be empty.
+            allDaySlot={false}
+            nowIndicator
+            scrollTime="08:00:00"
+            slotHeaderFormat={TIME_FORMAT}
+            views={{
+              timeGrid: { eventClass: TIME_GRID_EVENT_CLASS },
+              timeGridWeek: { dayHeaderFormat: { weekday: 'short', day: 'numeric' } },
+              // The heading already names the day.
+              timeGridDay: { dayHeaders: false },
+            }}
             borderless
             height={CALENDAR_HEIGHT}
             fixedWeekCount={false}
@@ -186,7 +272,7 @@ export function EventCalendar({ events, month }: EventCalendarProps) {
             // Block, not the theme's dot style for timed events: the content spans the cell's width.
             eventDisplay="block"
             displayEventTime={!isCompact}
-            eventTimeFormat={{ hour: '2-digit', minute: '2-digit', hour12: false }}
+            eventTimeFormat={TIME_FORMAT}
             events={calendarEvents}
             eventContent={({ event: shown, timeText }) => (
               <Box
@@ -213,11 +299,17 @@ export function EventCalendar({ events, month }: EventCalendarProps) {
                 </ImportanceMark>
               </Box>
             )}
-            datesSet={({ view }) => {
-              const visibleMonth = toMonthParam(view.currentStart);
-              if (visibleMonth !== month) void setMonth(visibleMonth);
+            datesSet={({ view: visible }) => {
+              const visibleView = toCalendarView(visible.type);
+              const visibleDay = toDayParam(visible.currentStart);
+              if (visibleView !== view || visibleDay !== firstDay) {
+                void setPeriod({ view: visibleView, date: visibleDay });
+              }
             }}
-            dateClick={({ date }) => setDialog({ startsAt: setHours(date, DEFAULT_START_HOUR) })}
+            // A day cell has no time, so it starts at a default hour; a time slot has its own.
+            dateClick={({ date, allDay }) =>
+              setDialog({ startsAt: allDay ? setHours(date, DEFAULT_START_HOUR) : date })
+            }
             eventClick={({ event: clicked }) => {
               const event = eventsById.get(clicked.id);
               if (event) setDialog({ event });
